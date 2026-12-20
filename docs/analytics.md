@@ -1,0 +1,49 @@
+# Dashboard della lega · MVP
+
+La prima versione mostra grafici fissi per un solo gruppo privato predefinito. Il server verifica l’iscrizione prima di leggere i dati. Aggregati e cache escludono le scelte degli altri utenti fino alla chiusura del relativo pronostico. Il supporto a più gruppi è rinviato.
+
+## Cosa mostrare
+
+| Domanda | Grafico e metrica |
+|---|---|
+| Chi sta recuperando? | Una linea per giocatore, con la propria in evidenza. Somma progressiva dei punti ufficiali per GP in ordine di gara. Un weekend a zero lascia la linea piatta. |
+| Dove indovino di più? | Quattro barre personali per pole Q3, P1, P2 e P3. Precisione = centri esatti / pronostici valutabili. Mostrare anche la frazione e la partecipazione, per esempio 4/10 centri (40%) e 10/12 occasioni giocate. Senza pronostici valutabili mostrare «nessun dato». |
+| Quali piloti scegliamo di più? | Barre ordinate per numero di scelte. Un pilota scelto per pole e P1 riceve due voti. Vale solo l’ultima versione accettata di ogni pronostico. |
+| Quali piloti ci hanno fatto guadagnare di più? | Barre ordinate per punti di gioco attribuiti a ciascun pilota, sommati tra gli iscritti alla lega. |
+| Quale pilota è il migliore amico di ciascuno? | Una riga per giocatore: il pilota che gli ha attribuito più punti. Spareggio: più scelte, poi cognome in ordine alfabetico. Posizioni condivise a pari punti e numero di scelte indicato. |
+| Quanto ho guadagnato con ciascun pilota? | Pagina personale «I miei piloti», visibile solo al titolare: per pilota scelte, punti base, bonus attribuiti e totale, solo su sessioni chiuse con esito ufficiale. La somma coincide con il totale in classifica. |
+| Quanto prima votiamo? | Istogrammi sovrapposti, un profilo per giocatore, con intervalli comuni e percentuale dei suoi invii per intervallo. In legenda mostrare anche il numero di invii. |
+
+Nei grafici compare solo chi ha almeno un pronostico in una sessione chiusa della stagione: un iscritto che non ha mai votato (per esempio il gestore) resta in classifica ma non nei grafici, e al posto della propria precisione vede «Nessun pronostico in questa stagione». Per precisione, partecipazione e scelte contano le occasioni valide con esito ufficiale durante l’iscrizione. Un’assenza riduce solo la partecipazione. Un errore riduce la precisione. Separare le sessioni in attesa ed escludere quelle annullate. Non divulgare voti o tempi di invio prima della chiusura.
+
+## Attribuzione dei punti ai piloti · proposta
+
+Ogni posizione esatta assegna al pilota scelto 5 punti per la pole Q3 valida, 2 per P1, 3 per P2 e 4 per P3. Con il podio interamente esatto, dividere i 6 punti aggiuntivi in parti uguali tra i tre piloti. Se è esatta anche la pole, attribuire gli ultimi 5 punti al poleman. Si ottengono così 15 punti per il podio completo e 25 complessivi con la pole. La ripartizione serve solo all’analisi.
+
+**Esempio.** Anna indovina la pole di NOR e il podio NOR, LEC, VER. NOR genera 10 punti per la pole e 4 per la vittoria, LEC 5 e VER 6. Il totale di Anna è 14 + 5 + 6 = 25. La coppia Anna–NOR vale 14 punti su due scelte.
+
+## Classifica
+
+Colonne Pole e Gara con i soli punti base, Bonus con podio perfetto e weekend perfetto, Totale come somma. La propria riga è evidenziata senza etichette. Il dettaglio per weekend mostra solo la stagione visualizzata e i weekend con almeno una sessione chiusa, in ordine di round decrescente: il più recente è aperto, i precedenti sono a tendina.
+
+## Viste aggiunte su richiesta del proprietario
+
+- **Punti cumulati** — Colore stabile per giocatore secondo l'ordine di iscrizione, palette verificata per contrasto e daltonismo; la propria linea è più spessa e in primo piano. La legenda permette di nascondere e mostrare le linee ("Mostra tutti").
+- **Per scelta** — In «Punti per pilota» e «Migliori amici» un interruttore mostra la media punti/scelte con una cifra decimale, sempre accanto al numero di scelte. Ordine: media, poi scelte, poi cognome. In Migliori amici ogni giocatore mostra il pilota con la media più alta; righe ordinate per media, poi scelte, poi nome.
+- **Classifica** — Oro, argento e bronzo per le posizioni 1–3, stessa medaglia a pari merito, nessuna medaglia a 0 punti. Colonne ordinabili. Nei punti per weekend i giocatori sono ordinati per punti del weekend, a parità per nome.
+- **Pronostici della lega** — Dopo la riga del risultato compare la riga di chi guarda, evidenziata.
+
+## Anticipo del voto
+
+Calcolare in UTC la differenza tra la scadenza effettiva del pronostico e l’orario dell’ultimo salvataggio accettato dal server. Conservare entrambi gli istanti. Un podio vale un invio anche se contiene tre scelte. Includere solo pronostici chiusi e validi. Un invio alla scadenza è respinto.
+
+Le fasce proposte in minuti sono (0, 5], (5, 15], (15, 60], (60, 360], (360, 1440] e oltre 1440. Ogni limite superiore è incluso. Usare fasce di uguale larghezza visiva, etichettate come categorie. Un giocatore senza invii non ha una distribuzione.
+
+Il foglio 2026 non contiene orari di invio. Escludere gli istanti sconosciuti e indicare la copertura temporale. Usare un identificativo di invio comune per la coppia pole e podio di Monaco, così un solo salvataggio congiunto produce una sola osservazione. Conservare il primo invio oltre all'ultima modifica per poter misurare in futuro entrambe le abitudini.
+
+## Verifiche di accettazione
+
+- Con due giocatori e due GP, l’ultimo valore di ogni linea coincide con la classifica. Per ogni giocatore la somma dei punti per pilota coincide con il suo totale.
+- Nell’esempio, una rettifica che scambia P2 e P3 lascia ad Anna 7 punti, tutti di NOR. Ripetere il calcolo non modifica i totali né duplica le scelte.
+- Modificare un podio da 20 a 5 minuti prima della chiusura produce un solo invio nella prima fascia. Le percentuali di ciascun giocatore con invii sommano al 100% prima degli arrotondamenti.
+- Prima della chiusura aggiungere un voto non cambia i grafici degli amici. Un utente esterno non può consultarli neanche tramite URL diretto.

@@ -1,0 +1,397 @@
+"""Statistiche della lega, limitate alle sessioni già chiuse."""
+import re
+from bisect import bisect_left
+from collections import Counter, defaultdict
+from datetime import timedelta
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef, Prefetch
+from django.utils import timezone
+
+from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionResult
+from .services import POINTS, SLOTS, counted_revisions
+
+# Palette categorica dei giocatori, nell'ordine di assegnazione. Scelta per
+# restare distinguibile su sfondo chiaro (contrasto con il bianco da 3,5:1 a
+# 8,3:1, soglia WCAG 3:1 per gli elementi grafici) e con le discromatopsie:
+# distanza CIEDE2000 minima tra due colori 14,8 a vista normale e almeno 9,4
+# nelle simulazioni di deuteranopia, protanopia e tritanopia (Machado 2009).
+# I primi colori sono i più lontani tra loro, così i gruppi piccoli ne
+# beneficiano; oltre il decimo giocatore i colori ricominciano tratteggiati.
+COLORS = (
+    '#1d4fa8',  # blu
+    '#a6810f',  # ocra
+    '#e0456f',  # rosa lampone
+    '#0b8462',  # verde smeraldo
+    '#7342e8',  # viola
+    '#2a8fd0',  # azzurro
+    '#7b3d19',  # marrone
+    '#a1619a',  # malva
+    '#365c40',  # verde bosco
+    '#55506b',  # ardesia
+)
+LIMITS = [timedelta(minutes=m) for m in (5, 15, 60, 360, 1440)]
+BANDS = ('≤5 min', '5–15 min', '15–60 min', '1–6 h', '6–24 h', '>24 h')
+HEX_COLOR = re.compile(r'^#[0-9A-Fa-f]{6}$')
+
+# REGOLA DA CONFERMARE CON IL PROPRIETARIO.
+# Voto su un pilota che non partecipa più (iscrizione sostituita o ritirata) in
+# una sessione con esito ufficiale. True: conta come posizione giocata e
+# sbagliata (errore, coerente con 0 punti). False: la posizione esce dalla
+# precisione e conta come non giocata, come una posizione lasciata vuota.
+# In entrambi i casi la scelta resta nei conteggi per pilota, con 0 punti.
+# Regola confermata dal proprietario il 20/12/2026: conta come errore.
+INACTIVE_PICK_IS_MISS = True
+
+
+def _outcome(pick, official):
+    """Esito di una scelta per la precisione: True centro, False errore, None escluso."""
+    if not pick.entry.active:
+        return False if INACTIVE_PICK_IS_MISS else None
+    return official.get(pick.slot) == pick.entry_id
+
+
+def _rank(rows, field):
+    """Mantiene l'ordine alfabetico per i pari merito (1, 1, 3)."""
+    rows.sort(key=lambda row: -row[field])
+    _positions(rows, field)
+
+
+def _positions(rows, field):
+    """Posizioni condivise (1, 1, 3) su righe già ordinate: pari valore di field."""
+    for i, row in enumerate(rows):
+        if not i or row[field] != rows[i - 1][field]:
+            rank = i + 1
+        row['rank'] = rank
+
+
+def _medal(player):
+    """Oro, argento o bronzo in base alla posizione; i pari merito condividono la medaglia.
+
+    Con posizioni 1, 1, 3 ci sono due ori e un bronzo. Chi ha 0 punti non ha
+    medaglia, così a inizio stagione la classifica non è tutta d'oro.
+    """
+    if player['total'] > 0 and player['rank'] <= 3:
+        return ('gold', 'silver', 'bronze')[player['rank'] - 1]
+    return ''
+
+
+def _bars(rows, field, key=None):
+    rows.sort(key=key or (lambda row: -row[field]))
+    scale = max((row[field] for row in rows), default=0) or 1
+    return [dict(row, width=round(row[field] * 100 / scale)) for row in rows]
+
+
+def _pilot(entry):
+    """Etichetta del pilota: sigla, cognome e colore della squadra dell'iscrizione."""
+    color = entry.color
+    return dict(
+        code=entry.driver.code, surname=entry.driver.short_name,
+        color=color if HEX_COLOR.match(color or '') else DEFAULT_TEAM_COLOR,
+    )
+
+
+def _pair_order(pair):
+    """Migliore coppia di un giocatore: più punti, poi più scelte, poi cognome alfabetico."""
+    return -pair['points'], -pair['votes'], pair['surname'].casefold(), pair['code']
+
+
+def _per_choice_order(row):
+    """Modalità «Per scelta»: media più alta, poi più scelte, poi cognome alfabetico."""
+    return -row['avg'], -row['votes'], row['surname'].casefold(), row['code']
+
+
+def _drivers(players, choices, base, bonuses, pilots):
+    drivers, pairs = [], []
+    for code in sorted({code for _, code in choices}):
+        driver = dict(pilots[code], votes=0, base=0, bonus=0, points=0)
+        for pk, player in players.items():
+            key = pk, code
+            if choices[key]:
+                points = base[key] + bonuses[key]
+                pairs.append(dict(
+                    pilots[code], pk=pk, name=player['name'], me=player['me'],
+                    votes=choices[key], base=base[key], bonus=bonuses[key], points=points,
+                ))
+                driver['votes'] += choices[key]
+                driver['base'] += base[key]
+                driver['bonus'] += bonuses[key]
+                driver['points'] += points
+        driver['avg'] = driver['points'] / driver['votes']
+        drivers.append(driver)
+    for pair in pairs:
+        pair['avg'] = pair['points'] / pair['votes']
+    _rank(pairs, 'points')
+    # Migliori amici: una riga per giocatore con la sua coppia migliore secondo
+    # _pair_order (punti, poi scelte, poi cognome del pilota in ordine alfabetico).
+    # I giocatori senza scelte valutate non compaiono. Le righe sono poi ordinate
+    # per punti con posizioni condivise (1, 1, 3) e, a pari punti, per giocatore.
+    best = {}
+    for pair in sorted(pairs, key=_pair_order):
+        best.setdefault(pair['pk'], dict(pair))
+    friends = sorted(best.values(), key=lambda pair: pair['name'])
+    _rank(friends, 'points')
+    # Migliori amici «Per scelta»: per ogni giocatore il pilota con la media
+    # punti/scelte più alta (spareggio: più scelte, poi cognome). Righe ordinate
+    # per media, poi scelte, poi giocatore; posizioni condivise a pari media.
+    best_avg = {}
+    for pair in sorted(pairs, key=_per_choice_order):
+        best_avg.setdefault(pair['pk'], dict(pair))
+    friends_avg = sorted(
+        best_avg.values(), key=lambda p: (-p['avg'], -p['votes'], p['name'].casefold(), p['name']),
+    )
+    _positions(friends_avg, 'avg')
+    # Pagina personale: solo le coppie del giocatore collegato.
+    mine = sorted((dict(p) for p in pairs if p['me']), key=_pair_order)
+    return {
+        'pairs': pairs,
+        'best_friends': friends,
+        'best_friends_avg': friends_avg,
+        'my_drivers': mine,
+        'my_totals': {
+            field: sum(p[field] for p in mine) for field in ('votes', 'base', 'bonus', 'points')
+        },
+        'popular': _bars(drivers, 'votes'),
+        'productive': _bars(drivers, 'points'),
+        'productive_avg': _bars(drivers, 'avg', key=_per_choice_order),
+    }
+
+
+def _plots(players, rounds, submissions, voters):
+    """Grafici per giocatore: solo chi ha almeno un pronostico in una sessione chiusa.
+
+    Chi è iscritto ma non ha mai votato nella stagione (per esempio un gestore che
+    non gioca) resta in classifica e nel dettaglio per GP, ma non nei grafici.
+    Chi ha votato compare sempre, anche con 0 punti.
+    """
+    players = {pk: player for pk, player in players.items() if pk in voters}
+    # Coordinate intere per SVG, indipendenti dai separatori decimali locali.
+    peak = max((p['total'] for p in players.values()), default=0)
+    step = max(1, (peak + 3) // 4)
+    for pk, player in players.items():
+        player['line'] = ' '.join(
+            f'{i * 100},{200 - round(50 * value / step)}'
+            for i, value in enumerate([0, *player['cumulative']])
+        )
+        times = submissions[pk]
+        player['sent'] = len(times)
+        known = [interval for interval in times.values() if interval is not None]
+        player['timed'] = len(known)
+        if known:
+            counts = Counter(bisect_left(LIMITS, interval) for interval in known)
+            percentages = [100 * counts[i] / len(known) for i in range(len(BANDS))]
+            player['percentages'] = percentages
+            player['histogram'] = '0,200 ' + ' '.join(
+                f'{x},{200 - round(2 * percent)}'
+                for i, percent in enumerate(percentages)
+                for x in (100 * i, 100 * (i + 1))
+            ) + ' 600,200'
+    return {
+        'rounds': rounds,
+        'plot_width': 100 * len(rounds),
+        'min_width': 46 * (len(rounds) + 1),
+        'scale': [step * i for i in range(4, -1, -1)],
+        'bands': BANDS,
+        'timed': sum(p['timed'] for p in players.values()),
+        'sent': sum(p['sent'] for p in players.values()),
+        # Disegna il profilo personale per ultimo, anche in caso di sovrapposizioni.
+        'profiles': sorted(players.values(), key=lambda p: p['me']),
+    }
+
+
+def _accuracy():
+    return {
+        slot: dict(label='Pole Q3' if slot == 'pole' else slot, hits=0, played=0, chances=0)
+        for slot in POINTS
+    }
+
+
+def _versus_pk(raw, member, voters):
+    """Giocatore scelto per il confronto, o None se il parametro non è valido.
+
+    Valgono solo i pk interi di altri giocatori presenti nei grafici: iscritti
+    attivi della stessa lega (e partecipanti, nelle stagioni archiviate) con
+    almeno un pronostico chiuso. Ogni altro valore è ignorato senza errori, così
+    un pk qualsiasi non rivela nulla su chi non compare già nei grafici.
+    """
+    if not isinstance(raw, str) or not raw.isascii() or not raw.isdigit():
+        return None
+    pk = int(raw)
+    return pk if pk in voters and pk != member.pk else None
+
+
+def report(member, season, versus=None):
+    # Tutti gli iscritti della lega, anche inattivi o mai votanti, in ordine di
+    # iscrizione (pk): la posizione in questo elenco fissa il colore del giocatore,
+    # così chi inizia a votare più tardi non fa slittare i colori degli altri.
+    roster = list(Membership.objects.filter(league_id=member.league_id).annotate(
+        participated=Exists(Revision.objects.filter(
+            prediction__member_id=OuterRef('pk'), prediction__session__weekend__season=season,
+        )),
+    ).order_by('pk').values_list('pk', 'user__username', 'active', 'user__is_active', 'participated'))
+    palette = {pk: i for i, (pk, *_) in enumerate(roster)}
+    members = [row for row in roster if row[2] and row[3]]
+    if season.archived:
+        if member.pk not in {row[0] for row in members}:
+            raise PermissionDenied
+        members = [row for row in members if row[4]]
+    members = sorted(((pk, name) for pk, name, *_ in members), key=lambda row: row[1])
+    players = {
+        pk: dict(name=name, me=pk == member.pk, total=0, pole=0, race=0, bonus=0, cumulative=[])
+        for pk, name in members
+    }
+    if not season.archived and member.pk not in players:
+        raise PermissionDenied
+    now = timezone.now()
+    schedule = defaultdict(dict)
+    closed, cancelled = {}, set()
+    for session in Session.objects.filter(weekend__season=season).select_related(
+        'weekend', 'window',
+    ).order_by('weekend__round_no', 'kind'):
+        schedule[session.weekend][session.kind] = session
+        if season.archived or (session.window.deadline and session.window.deadline <= now):
+            closed[session.pk] = session
+            # Sessione senza esito: niente punti, precisione, partecipazione o scelte.
+            if session.cancelled:
+                cancelled.add(session.pk)
+
+    results = defaultdict(dict)
+    official = SessionResult.objects.filter(
+        version__official=True, version__session_id__in=closed.keys() - cancelled,
+    )
+    for session_id, slot, entry_id in official.values_list('version__session_id', 'slot', 'entry_id'):
+        results[session_id][slot] = entry_id
+
+    # L'ultimo invio chiuso conta anche in attesa di risultato. Un batch
+    # condiviso fra pole e podio (Monaco) produce una sola osservazione.
+    submissions = defaultdict(dict)
+    votes = {}
+    revisions = counted_revisions().filter(
+        prediction__member_id__in=players, prediction__session_id__in=closed,
+    ).select_related('prediction__sessionscore').prefetch_related(
+        Prefetch('picks', queryset=Pick.objects.select_related('entry__driver', 'entry__team')),
+    )
+    for revision in revisions:
+        pk = revision.prediction.member_id
+        session = closed[revision.prediction.session_id]
+        when = revision.submitted_at
+        submissions[pk][revision.batch_id] = session.window.deadline - when if when else None
+        votes[pk, session.pk] = revision
+    # Ha fatto almeno un pronostico chiuso nella stagione, anche in una sessione annullata.
+    voters = {pk for pk, _ in votes}
+    # Colore stabile per giocatore: indice nell'ordine di iscrizione (pk) tra
+    # tutti gli iscritti della lega, anche se nei grafici compaiono solo i
+    # votanti. Non dipende da chi guarda, dai punti né da chi ha già votato; un
+    # nuovo iscritto prende il colore successivo senza spostare gli esistenti.
+    for pk in sorted(pk for pk in players if pk in voters):
+        i = palette[pk]
+        players[pk]['color'] = COLORS[i % len(COLORS)]
+        players[pk]['dashed'] = i >= len(COLORS)
+        players[pk]['series'] = i  # aggancia voce di legenda e linee nei grafici
+    for player in players.values():
+        player.setdefault('color', COLORS[0])
+        player.setdefault('dashed', False)
+
+    # Precisione e partecipazione di ogni giocatore, con le stesse regole: la
+    # dashboard mostra la propria e, su richiesta, quella di un avversario.
+    accuracy = {pk: _accuracy() for pk in players}
+    choices, base, bonuses = Counter(), Counter(), Counter()
+    pilots = {}
+    rounds, breakdown = [], []
+    for weekend, sessions in schedule.items():
+        scored = any(s.pk in results for s in sessions.values())
+        if scored:
+            rounds.append(weekend)
+        rows = []
+        for pk, player in players.items():
+            row = dict(name=player['name'], me=player['me'], total=0, pole='—', race='—',
+                       bonus='—')
+            poleman = None
+            for kind, session in sessions.items():
+                sid = session.pk
+                if sid not in closed:
+                    row[kind] = 'Da chiudere'
+                    continue
+                if sid in cancelled:
+                    row[kind] = 'Annullata'
+                    continue
+                if sid not in results:
+                    row[kind] = 'In attesa'
+                    continue
+                stats = accuracy[pk]
+                for slot in SLOTS[kind]:
+                    stats[slot]['chances'] += 1
+                revision = votes.get((pk, sid))
+                if not revision:
+                    row[kind] = 'Assente'
+                    continue
+                score = revision.prediction.sessionscore
+                # Pole e Gara mostrano i punti base; i bonus (podio e weekend
+                # perfetto, registrati sulla gara) hanno una colonna propria.
+                extra = score.podium_bonus + score.combined_bonus
+                row[kind] = score.base if score.points else '0 · Errato'
+                row['bonus'] = (row['bonus'] if row['bonus'] != '—' else 0) + extra
+                row['total'] += score.points
+                player[kind] += score.base
+                player['bonus'] += extra
+                for pick in revision.picks.all():
+                    key = pk, pick.entry.driver.code
+                    # In ordine di round: vale il colore della squadra più recente.
+                    pilots[key[1]] = _pilot(pick.entry)
+                    choices[key] += 1
+                    hit = _outcome(pick, results[sid])
+                    if hit is not None:
+                        stats[pick.slot]['played'] += 1
+                        stats[pick.slot]['hits'] += int(hit)
+                    if hit:
+                        base[key] += POINTS[pick.slot]
+                        if kind == 'pole':
+                            poleman = key
+                        else:
+                            bonuses[key] += score.podium_bonus // 3
+                # Il bonus combinato è registrato sulla gara, ma va al poleman.
+                if score.combined_bonus and poleman:
+                    bonuses[poleman] += score.combined_bonus
+            player['total'] += row['total']
+            if scored:
+                player['cumulative'].append(player['total'])
+            rows.append(row)
+        # Nel weekend: punti del weekend decrescenti, a parità nome alfabetico.
+        rows.sort(key=lambda row: (-row['total'], row['name'].casefold(), row['name']))
+        # Punti per weekend: solo i GP della stagione mostrata con almeno una
+        # sessione chiusa; i GP futuri non hanno ancora nulla da mostrare.
+        if any(s.pk in closed for s in sessions.values()):
+            breakdown.append(dict(weekend=weekend, scored=scored, rows=rows))
+    # Dal più recente al più vecchio; il primo è aperto nel modello.
+    breakdown.reverse()
+
+    ranking = list(players.values())
+    _rank(ranking, 'total')
+    for player in ranking:
+        player['medal'] = _medal(player)
+    for stats in accuracy.values():
+        for stat in stats.values():
+            if stat['played']:
+                stat['rate'] = round(stat['hits'] * 100 / stat['played'])
+    mine = list(accuracy.get(member.pk, _accuracy()).values())
+    # Versus: solo tra chi compare nei grafici; la scelta non valida è ignorata.
+    rivals = sorted(
+        (dict(pk=pk, name=players[pk]['name'], color=players[pk]['color'],
+              dashed=players[pk]['dashed']) for pk in voters if pk != member.pk),
+        key=lambda rival: (rival['name'].casefold(), rival['name']),
+    )
+    rival = _versus_pk(versus, member, voters)
+    if rival is not None:
+        rival = next(r for r in rivals if r['pk'] == rival)
+        rival['accuracy'] = list(accuracy[rival['pk']].values())
+        mine = [dict(stat, other=other) for stat, other in zip(mine, rival['accuracy'])]
+    return {
+        'ranking': ranking, 'breakdown': breakdown, 'accuracy': mine,
+        'versus_options': rivals, 'versus': rival,
+        'my_color': players.get(member.pk, {}).get('color', COLORS[0]),
+        'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
+        'cancelled_count': len(cancelled),
+        **_drivers(players, choices, base, bonuses, pilots),
+        'voted': member.pk in voters,
+        **_plots(players, rounds, submissions, voters),
+    }

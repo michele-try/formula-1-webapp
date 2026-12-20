@@ -1,0 +1,56 @@
+{% load static %}
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}F1 tra amici{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'game/style.css' %}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#contenuto">Vai al contenuto</a>
+  <header class="masthead">
+    <div class="shell mast-inner">
+      <a class="brand" href="{% url 'home' %}" aria-label="F1 tra amici, home">
+        <svg width="48" height="32" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true">
+          <path d="M12 2h10l-4 9H8zm20 0h10l-4 9H28zM18 11h10l-4 9H14zm20 0h10l-4 9H34zM4 20h10l-4 9H0zm20 0h10l-4 9H20z"/>
+        </svg>
+        F1 tra amici
+      </a>
+      {% if user.is_authenticated %}
+        {% with page=request.resolver_match.url_name %}
+          <nav class="tabs" aria-label="Principale">
+            <a href="{% url 'home' %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>Gran Premi</a>
+            <a href="{% url 'standings' %}" {% if page == 'standings' %}aria-current="page"{% endif %}>Classifica</a>
+            <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Statistiche</a>
+          </nav>
+        {% endwith %}
+        <form class="account" method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
+          <span class="username">{{ user.username }}</span>
+          <button type="submit" class="logout" title="Esci">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>
+            <span class="sr-only">Esci</span>
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </header>
+  <main class="shell" id="contenuto">
+    {% for message in messages %}
+      <p class="notice {{ message.tags }}" role="alert">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <script>
+    const formatter = new Intl.DateTimeFormat("it-IT", {
+      day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
+    });
+    for (const time of document.querySelectorAll("time[data-local]")) {
+      time.textContent = formatter.format(new Date(time.dateTime));
+    }
+  </script>
+</body>
+</html>

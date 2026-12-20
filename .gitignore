@@ -1,0 +1,8 @@
+# Private season data and original spreadsheets
+/database_2026_test/
+
+/.venv/
+__pycache__/
+*.sqlite3*
+/.secret
+/.local/

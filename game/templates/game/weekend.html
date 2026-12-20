@@ -1,0 +1,390 @@
+{% extends 'game/base.html' %}
+{% load static %}
+{% block title %}{{ weekend.name }} · F1 tra amici{% endblock %}
+{% block content %}
+  <header class="asphalt race-banner">
+    <div class="race-info">
+      <div class="eyebrow">
+        {% if track.flag %}<span class="flag" aria-hidden="true">{{ track.flag }}</span>{% endif %}
+        Stagione {{ season.year }} <span class="slash">/</span> Round {{ weekend.round_no|stringformat:"02d" }}
+      </div>
+      <h1>{{ weekend.name }}</h1>
+      <p>{{ weekend.circuit }}</p>
+    </div>
+    {% include 'game/track.html' with track=track %}
+  </header>
+
+  <nav class="calendar" aria-label="Calendario dei Gran Premi">
+    {% for gp in weekends %}
+      <a href="{% url 'weekend' gp.pk %}" {% if gp.pk == weekend.pk %}aria-current="page"{% endif %}>
+        <span>{{ gp.round_no|stringformat:"02d" }}</span> {{ gp.name }}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <div class="section-head">
+    <h2>I tuoi pronostici</h2>
+    <details class="rules">
+      <summary>Come si gioca</summary>
+      <div class="card">
+        <h3>Come si gioca</h3>
+        <p>Indovina il miglior tempo valido in Q3 per ottenere <b>5 punti</b>, anche se il pilota arretra in griglia per una penalità.</p>
+        <p>Per la gara lunga conta la posizione ufficiale dopo le penalità. La P1 vale <b>2 punti</b>, la P2 <b>3</b> e la P3 <b>4</b>. Puoi scegliere il poleman anche per il podio.</p>
+        <p>Il podio esatto vale in tutto <b>15 punti</b>. Se indovini anche la pole arrivi a <b>25 punti</b> nel weekend.</p>
+        <p>Puoi cambiare le tue scelte fino alla chiusura. Vale l’ultimo invio accettato.</p>
+      </div>
+    </details>
+  </div>
+  <div class="voting">
+    {% for group in windows %}
+      <form class="ballot {% if group.joint %}joint{% endif %}" method="post" action="{% url 'vote' group.window.pk %}">
+        {% csrf_token %}
+        {% if group.joint %}
+          <p class="joint-info">
+            {% if group.votable|length > 1 %}A {{ weekend.name }} pole e podio si salvano insieme e si chiudono all’inizio della Q1.
+            {% elif group.votable %}A {{ weekend.name }} si vota fino all’inizio della Q1. {% if group.votable.0.session.kind == 'pole' %}Il podio è annullato: il pulsante salva solo la pole.{% else %}La pole è annullata: il pulsante salva solo il podio.{% endif %}
+            {% else %}A {{ weekend.name }} pole e podio si chiudono all’inizio della Q1.{% endif %}
+          </p>
+        {% endif %}
+        {% for item in group.sessions %}
+          <section class="card prediction">
+            <div class="session-head">
+              <h3>
+                {% if item.session.kind == 'pole' %}
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8.5"/><path d="M10 1.5h4M12 2v3M18 7l2-2M12 14l3-4"/></svg>
+                  Pole position
+                {% else %}
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21V10h6V4h8v9h6v8zM8 10v11m8-8v8m-5-11 1-1v5"/></svg>
+                  Podio
+                {% endif %}
+              </h3>
+              <span class="state {% if item.votable %}live{% elif item.cancelled and not group.is_closed %}cancelled{% endif %}">
+                {% if item.cancelled and not group.is_closed %}Annullata{% elif group.is_open %}Aperto{% elif group.is_closed %}Chiuso{% else %}In programma{% endif %}
+              </span>
+            </div>
+            <p class="deadline">
+              {% if item.cancelled and not group.is_closed %}
+                Voto chiuso · le scelte restano segrete fino al <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>
+              {% elif not group.is_open and not group.is_closed %}
+                Apre il <time data-local datetime="{{ group.window.opens_at|date:'c' }}">{{ group.window.opens_at|date:"j M H:i T" }}</time>
+              {% else %}
+                {% if group.is_open %}Chiude il{% else %}Chiuso il{% endif %}
+                <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>
+                {% if not group.joint %} · {% if item.session.kind == 'pole' %}Q1{% else %}Giro di formazione{% endif %}{% endif %}
+              {% endif %}
+            </p>
+            {% for warning in item.warnings %}
+              <p class="swap-alert" role="alert">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4m0 3v.5"/></svg>
+                <span>{{ warning }}</span>
+              </p>
+            {% endfor %}
+            {% if not item.cancelled or item.submitted_at %}
+            <div class="choices">
+              {% for field in item.fields %}
+                <label>
+                  <span class="choice-label">
+                    {% if field.slot == 'pole' %}Pilota{% else %}{{ field.slot }}{% endif %}
+                    <small>{% if field.slot == 'pole' %}5{% elif field.slot == 'P1' %}2{% elif field.slot == 'P2' %}3{% else %}4{% endif %} pt</small>
+                  </span>
+                  {% if item.votable %}
+                    <select name="{{ field.slot }}" data-driver-select data-saved="{{ field.pick.pk|default:'' }}" {% if field.slot == 'pole' %}required{% endif %}>
+                      <option value="">Scegli pilota</option>
+                      {% for entry in field.entries %}
+                        <option value="{{ entry.pk }}" {% if entry.pk == field.selected %}selected{% endif %} data-code="{{ entry.driver.code }}" data-name="{{ entry.driver.short_name }}" data-color="{{ entry.color }}" data-meta="{{ entry.team.name|default:'' }}{% if entry.number %} #{{ entry.number }}{% endif %}">{{ entry.driver.code }} · {{ entry.driver.short_name }}{% if entry.team %} · {{ entry.team.name }}{% endif %}{% if entry.number %} #{{ entry.number }}{% endif %}</option>
+                      {% endfor %}
+                    </select>
+                  {% else %}
+                    <span class="fixed-pick{% if field.pick and not field.pick.active %} out{% endif %}">{% if field.pick %}<i class="swatch" style="--c: {{ field.pick.color }}" aria-hidden="true"></i>{{ field.pick.driver.short_name }}{% if not field.pick.active %} (non partecipa){% endif %}{% else %}—{% endif %}</span>
+                  {% endif %}
+                </label>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if group.is_closed %}
+              <p class="result">
+                {% if item.cancelled %}
+                  <strong class="void">Sessione annullata · nessun punto assegnato</strong>
+                {% elif item.published %}
+                  Risultato ufficiale
+                  <b>{% for field in item.fields %}{{ field.result.driver.short_name }}{% if not forloop.last %} · {% endif %}{% endfor %}</b>
+                {% else %}Risultato in attesa{% endif %}
+              </p>
+              {% if item.cancelled %}
+              {% elif not item.submitted_at %}<p>Pronostico assente</p>
+              {% elif item.score %}<p><b>{{ item.score.points }} punti</b> per questa sessione</p>{% endif %}
+            {% elif item.cancelled %}
+              <p class="result"><strong class="void">Sessione annullata · voto chiuso, nessun punto assegnato</strong></p>
+            {% elif group.is_open %}
+              {% if item.session.kind == 'race' %}
+                <label class="partial">
+                  <input type="checkbox" name="confirm" value="yes">
+                  Confermo il podio incompleto. Le posizioni vuote valgono zero punti.
+                </label>
+              {% endif %}
+              {% if item.submitted_at %}
+                <p class="saved">
+                  Salvato il <time data-local datetime="{{ item.submitted_at|date:'c' }}">{{ item.submitted_at|date:"j M H:i T" }}</time>
+                  · {% for field in item.fields %}{{ field.pick.driver.code|default:"—" }}{% if not forloop.last %} / {% endif %}{% endfor %}
+                </p>
+              {% endif %}
+              {% if not group.joint %}
+                <button class="primary" type="submit">{% if item.submitted_at %}Aggiorna{% else %}Salva{% endif %} {{ item.session.get_kind_display|lower }}</button>
+              {% endif %}
+            {% endif %}
+          </section>
+        {% endfor %}
+        {% if group.joint and group.votable %}
+          <button type="submit" class="primary">{% if group.votable.0.submitted_at %}Aggiorna{% else %}Salva{% endif %} {% if group.votable|length > 1 %}pole e podio{% else %}{{ group.votable.0.session.get_kind_display|lower }}{% endif %}</button>
+        {% endif %}
+      </form>
+    {% endfor %}
+  </div>
+
+  <section class="card league" aria-labelledby="lega">
+    <h2 id="lega">Pronostici della lega</h2>
+    {% if league %}
+      <div class="table-wrap">
+        <table class="league-table">
+          <thead>
+            <tr>
+              <th scope="col">Giocatore</th>
+              {% for segment in league.segments %}
+                {% for slot in segment.slots %}<th scope="col" {% if forloop.first %}class="group-start"{% endif %}>{{ slot|capfirst }}</th>{% endfor %}
+              {% endfor %}
+              <th scope="col" class="points">Punti</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="official">
+              <th scope="row">Risultato</th>
+              {% for segment in league.segments %}
+                {% if segment.revealed and segment.cancelled %}
+                  <td class="group-start" colspan="{{ segment.slots|length }}"><span class="void">Annullata</span></td>
+                {% else %}
+                  {% for entry in segment.result %}
+                    <td {% if forloop.first %}class="group-start"{% endif %}>{% if entry %}<span class="chip"><i class="swatch" style="--c: {{ entry.color }}" aria-hidden="true"></i>{{ entry.driver.code }}</span><span class="surname"> {{ entry.driver.short_name }}</span>{% else %}—{% endif %}</td>
+                  {% endfor %}
+                {% endif %}
+              {% endfor %}
+              <td class="points"><small>{{ league.result_note }}</small></td>
+            </tr>
+            {% for row in league.rows %}
+              <tr{% if row.own %} class="personal"{% endif %}>
+                <th scope="row">{{ row.name }}</th>
+                {% for cell in row.segments %}
+                  {% if cell.locked %}
+                    {% if cell.first %}
+                      <td class="group-start locked" colspan="{{ cell.segment.slots|length }}" rowspan="{{ league.span }}">
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+                        {% if cell.segment.kind == 'pole' %}Pole segreta{% else %}Podio segreto{% endif %} fino al <time data-local datetime="{{ cell.segment.deadline|date:'c' }}">{{ cell.segment.deadline|date:"j M H:i T" }}</time>
+                      </td>
+                    {% endif %}
+                  {% else %}
+                    {% for pick in cell.picks %}
+                      <td class="{% if forloop.first %}group-start{% endif %}{% if pick and not pick.active %} out{% endif %}">{% if pick %}<span class="chip"><i class="swatch" style="--c: {{ pick.color }}" aria-hidden="true"></i>{{ pick.driver.code }}</span><span class="surname"> {{ pick.driver.short_name }}</span>{% if not pick.active %}<span class="sr-only"> (non partecipa)</span>{% endif %}{% else %}—{% endif %}</td>
+                    {% endfor %}
+                  {% endif %}
+                {% endfor %}
+                <td class="points">{% if row.total is not None %}<strong>{{ row.total }}</strong>{% if row.note %} <small>{{ row.note }}</small>{% endif %}{% elif row.note == 'Annullata' %}<span class="void">Annullata</span>{% else %}{{ row.note }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {% for group in windows %}
+        <p class="secret">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+          {% if group.joint %}Pole e podio restano segreti{% elif group.sessions.0.session.kind == 'pole' %}La pole resta segreta{% else %}Il podio resta segreto{% endif %}
+          fino al <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>.
+        </p>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  {% if member.manager %}
+    <details class="card management">
+      <summary>
+        <span class="summary-title">Gestione GP</span>
+        <span class="summary-hint">Solo per il gestore: chiusure, risultati, annullamenti e sostituzioni</span>
+      </summary>
+      <section class="manage-group" aria-labelledby="gestione-sessioni">
+        <h3 id="gestione-sessioni">Votazioni e risultati</h3>
+        {% for group in windows %}
+          {% if group.is_open %}
+            {% if group.active %}
+              <form class="manage-block" method="post" action="{% url 'close_window' group.window.pk %}">
+                {% csrf_token %}
+                <h4>{% if group.active|length > 1 %}Pole e podio{% else %}{{ group.active.0.session.get_kind_display }}{% endif %} · votazione aperta</h4>
+                <label class="confirm"><input type="checkbox" required> <span>Confermo la chiusura immediata e la pubblicazione delle scelte di tutti.</span></label>
+                <button type="submit">Chiudi {% if group.active|length > 1 %}pole e podio{% else %}{{ group.active.0.session.get_kind_display|lower }}{% endif %}</button>
+              </form>
+            {% endif %}
+          {% elif not group.is_closed %}
+            <p class="manage-block muted">{% if group.joint %}Pole e podio{% else %}{{ group.sessions.0.session.get_kind_display }}{% endif %} in programma</p>
+          {% endif %}
+          {% for item in group.sessions %}
+            {% if item.cancelled %}
+              <form class="manage-block void-block" method="post" action="{% url 'publish' item.session.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="operazione" value="ripristina">
+                <h4>{{ item.session.get_kind_display }} · {% if item.session.kind == 'pole' %}qualifica{% else %}gara{% endif %} annullata</h4>
+                {% if group.is_closed %}
+                  <p>Nessun punto per questa sessione e nessun bonus combinato del weekend. Dopo il ripristino il risultato va pubblicato di nuovo.</p>
+                {% else %}
+                  <p>Voto chiuso per questa sessione; le scelte già espresse restano segrete fino al <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>. Il ripristino riapre il voto fino alla scadenza.</p>
+                {% endif %}
+                <button type="submit">Ripristina {% if item.session.kind == 'pole' %}la qualifica{% else %}la gara{% endif %}</button>
+              </form>
+            {% elif group.is_closed %}
+              <div class="manage-block">
+                <form method="post" action="{% url 'publish' item.session.pk %}">
+                  {% csrf_token %}
+                  <h4>Risultato ufficiale · {{ item.session.get_kind_display }}</h4>
+                  <div class="choices">
+                    {% for field in item.fields %}
+                      <label>
+                        <span class="choice-label">{{ field.slot|capfirst }}</span>
+                        <select name="{{ field.slot }}" data-driver-select required>
+                          <option value="">Scegli pilota</option>
+                          {% for entry in field.entries %}
+                            <option value="{{ entry.pk }}" {% if entry.pk == field.official %}selected{% endif %} data-code="{{ entry.driver.code }}" data-name="{{ entry.driver.short_name }}" data-color="{{ entry.color }}" data-meta="{{ entry.team.name|default:'' }}{% if entry.number %} #{{ entry.number }}{% endif %}">{{ entry.driver.code }} · {{ entry.driver.short_name }}{% if entry.team %} · {{ entry.team.name }}{% endif %}{% if entry.number %} #{{ entry.number }}{% endif %}</option>
+                          {% endfor %}
+                        </select>
+                      </label>
+                    {% endfor %}
+                  </div>
+                  <button type="submit">{% if item.published %}Rettifica{% else %}Pubblica{% endif %} {{ item.session.get_kind_display|lower }} e ricalcola i punti</button>
+                </form>
+                <form class="danger-zone" method="post" action="{% url 'publish' item.session.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="operazione" value="annulla">
+                  <p class="danger-title">{% if item.session.kind == 'pole' %}Qualifica senza esito?{% else %}Gara senza esito?{% endif %}</p>
+                  <label class="confirm"><input type="checkbox" required> <span>Confermo: {% if item.session.kind == 'pole' %}qualifica senza Q3 valido{% else %}gara annullata{% endif %}. Nessun punto per la sessione e niente bonus combinato.</span></label>
+                  <button type="submit" class="danger">Annulla {% if item.session.kind == 'pole' %}la qualifica{% else %}la gara{% endif %}</button>
+                </form>
+              </div>
+            {% else %}
+              <form class="manage-block danger-block" method="post" action="{% url 'publish' item.session.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="operazione" value="annulla">
+                <p class="danger-title">{% if item.session.kind == 'pole' %}Qualifica cancellata in anticipo?{% else %}Gara cancellata in anticipo?{% endif %}</p>
+                <label class="confirm"><input type="checkbox" required> <span>Confermo: {% if item.session.kind == 'pole' %}la qualifica è cancellata{% else %}la gara è cancellata{% endif %}. Il voto {% if item.session.kind == 'pole' %}della pole{% else %}del podio{% endif %} si chiude subito{% if group.joint %}, l’altra sessione resta votabile{% endif %}; le scelte già espresse restano segrete fino alla scadenza. Si può ripristinare.</span></label>
+                <button type="submit" class="danger">Annulla {% if item.session.kind == 'pole' %}la qualifica{% else %}la gara{% endif %}</button>
+              </form>
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+      </section>
+      <section class="manage-group" aria-labelledby="gestione-partecipanti">
+        <h3 id="gestione-partecipanti">Piloti che non partecipano</h3>
+        <p class="hint">I voti già espressi restano sul pilota scelto e non passano al sostituto. Chi lo aveva votato riceve un avviso.</p>
+        {% for group in windows %}
+          {% for item in group.sessions %}
+            {% if not item.cancelled %}
+              <form class="manage-block swap-form" method="post" action="{% url 'publish' item.session.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="operazione" value="sostituisci">
+                <h4>Partecipanti · {{ item.session.get_kind_display }}</h4>
+                <div class="swap-grid">
+                  <label class="field">
+                    <span class="choice-label">Chi non partecipa</span>
+                    <select name="entry" data-driver-select required>
+                      <option value="">Scegli pilota</option>
+                      {% for entry in item.fields.0.entries %}
+                        <option value="{{ entry.pk }}" data-code="{{ entry.driver.code }}" data-name="{{ entry.driver.short_name }}" data-color="{{ entry.color }}" data-meta="{{ entry.team.name|default:'' }}{% if entry.number %} #{{ entry.number }}{% endif %}">{{ entry.driver.code }} · {{ entry.driver.short_name }}{% if entry.team %} · {{ entry.team.name }}{% endif %}{% if entry.number %} #{{ entry.number }}{% endif %}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <fieldset class="substitute" aria-describedby="sostituto-{{ item.session.pk }}">
+                    <legend>Sostituto <small>facoltativo</small></legend>
+                    <label class="field">
+                      <span class="choice-label">Pilota già in elenco</span>
+                      <select name="driver" data-driver-select>
+                        <option value="">Nessuno o nuovo pilota</option>
+                        {% for driver in item.substitutes %}
+                          <option value="{{ driver.pk }}" data-code="{{ driver.code }}" data-name="{{ driver.short_name }}">{{ driver.code }} · {{ driver.short_name }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <p class="or">Oppure un nuovo pilota</p>
+                    <div class="new-driver">
+                      <label class="field code">
+                        <span class="choice-label">Sigla</span>
+                        <input name="code" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC">
+                      </label>
+                      <label class="field">
+                        <span class="choice-label">Nome</span>
+                        <input name="name" maxlength="60" autocomplete="off">
+                      </label>
+                    </div>
+                    <p class="hint" id="sostituto-{{ item.session.pk }}">Scegli un pilota dall’elenco oppure, se non c’è, scrivi sigla di tre lettere e nome. Lascia tutto vuoto se nessuno lo sostituisce: risulterà ritirato.</p>
+                  </fieldset>
+                </div>
+                <button type="submit">Aggiorna partecipanti · {{ item.session.get_kind_display|lower }}</button>
+              </form>
+              {% for entry in item.undoable %}
+                <form class="manage-block undo-swap" method="post" action="{% url 'publish' item.session.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="operazione" value="annulla-sostituzione">
+                  <input type="hidden" name="entry" value="{{ entry.pk }}">
+                  <h4>{{ entry.driver.short_name }} · {% if entry.substitute %}sostituito da {{ entry.substitute.driver.short_name }}{% else %}ritirato{% endif %} ({{ item.session.get_kind_display|lower }})</h4>
+                  <p class="hint">Inserito per errore? {{ entry.driver.short_name }} torna a partecipare{% if entry.substitute %} e {{ entry.substitute.driver.short_name }} viene tolto, se nessuno lo ha votato{% endif %}. Possibile fino alla pubblicazione del risultato.</p>
+                  <button type="submit">Annulla {% if entry.substitute %}sostituzione{% else %}ritiro{% endif %} di {{ entry.driver.short_name }}</button>
+                </form>
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+      </section>
+    </details>
+  {% endif %}
+
+  <script src="{% static 'game/driver-select.js' %}" defer></script>
+  <script>
+    const rules = document.querySelector(".rules");
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && rules.open) {
+        rules.open = false;
+        rules.querySelector("summary").focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!rules.contains(event.target)) rules.open = false;
+    });
+
+    const ballots = Array.from(document.querySelectorAll(".ballot"));
+    for (const form of ballots) {
+      form.addEventListener("submit", event => {
+        const other = ballots.find(ballot => ballot !== form);
+        if (!other) return;
+        const changed = Array.from(other.querySelectorAll("select")).some(field => field.value !== field.dataset.saved);
+        if (changed) {
+          const label = other.querySelector("h3").textContent.trim();
+          if (!window.confirm("Le modifiche a «" + label + "» andranno perse. Salvare solo questo pronostico?")) {
+            event.preventDefault();
+          }
+        }
+      });
+
+      const confirmation = form.querySelector(".partial input");
+      if (!confirmation) continue;
+      const podium = Array.from(form.querySelectorAll("select[name^='P']"));
+      function checkPodium() {
+        const picks = podium.map(field => field.value).filter(Boolean);
+        const partial = picks.length > 0 && picks.length < podium.length;
+        confirmation.parentElement.hidden = !partial;
+        confirmation.required = partial;
+        confirmation.checked = false;
+        podium.forEach((field, index) => {
+          const duplicate = field.value && picks.indexOf(field.value) !== picks.lastIndexOf(field.value);
+          field.setCustomValidity(duplicate ? "Scegli piloti diversi per il podio." :
+            !picks.length && index === 0 ? "Scegli almeno un pilota per il podio." : "");
+        });
+      }
+      podium.forEach(field => field.addEventListener("change", checkPodium));
+      checkPodium();
+    }
+  </script>
+{% endblock %}

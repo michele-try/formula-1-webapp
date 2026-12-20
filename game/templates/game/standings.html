@@ -1,0 +1,53 @@
+{% extends "game/base.html" %}
+{% load static %}
+{% block title %}Classifica · F1 tra amici{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}">{% endblock %}
+{% block content %}
+<div class="eyebrow">{{ member.league.name }} · {{ season.year }}</div>
+<h1>Classifica</h1>
+<p class="stats-note">{{ official_count }} sessioni ufficiali · {{ pending }} in attesa di risultato</p>
+<section class="card stats-table" data-sortable>
+  <table aria-label="Classifica della stagione">
+    <thead><tr>
+      <th data-sort-type="number" aria-sort="ascending">Pos.</th>
+      <th data-sort-type="text">Giocatore</th>
+      <th data-sort-type="number" data-sort-first="descending">Pole</th>
+      <th data-sort-type="number" data-sort-first="descending">Gara</th>
+      <th data-sort-type="number" data-sort-first="descending">Bonus</th>
+      <th data-sort-type="number" data-sort-first="descending">Totale</th>
+    </tr></thead>
+    <tbody>
+      {% for player in ranking %}
+      <tr{% if player.me or player.medal %} class="{% if player.me %}personal{% endif %}{% if player.me and player.medal %} {% endif %}{% if player.medal %}medal medal-{{ player.medal }}{% endif %}"{% endif %}>
+        <td data-sort="{{ player.rank }}">{{ player.rank }}°</td><th scope="row" data-sort="{{ player.name }}">{{ player.name }}</th>
+        <td data-sort="{{ player.pole }}">{{ player.pole }}</td><td data-sort="{{ player.race }}">{{ player.race }}</td><td data-sort="{{ player.bonus }}">{{ player.bonus }}</td>
+        <td data-sort="{{ player.total }}"><strong>{{ player.total }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="stats-note">A parità di punti si condivide la posizione e la medaglia.<span data-sort-hint hidden> Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.</span> Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.</p>
+</section>
+<h2 class="stats-heading">Punti per weekend</h2>
+<div class="weekend-list">
+  {% for gp in breakdown %}
+  <details class="card stats-table weekend-points"{% if forloop.first %} open{% endif %}>
+    <summary><span class="eyebrow">Round {{ gp.weekend.round_no }}</span> <span class="weekend-name">{{ gp.weekend.name }}</span></summary>
+    <table aria-label="Punti a {{ gp.weekend.name }}">
+      <thead><tr><th>Giocatore</th><th>Pole</th><th>Gara</th><th>Bonus</th><th>Totale</th></tr></thead>
+      <tbody>
+        {% for row in gp.rows %}
+        <tr{% if row.me %} class="personal"{% endif %}>
+          <th scope="row">{{ row.name }}</th><td>{{ row.pole }}</td><td>{{ row.race }}</td><td>{{ row.bonus }}</td>
+          <td><strong>{% if gp.scored %}{{ row.total }}{% else %}—{% endif %}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% empty %}
+  <p class="stats-note">Nessun weekend ancora disputato in questa stagione.</p>
+  {% endfor %}
+</div>
+<script src="{% static 'game/sortable.js' %}" defer></script>
+{% endblock %}

@@ -1,0 +1,27 @@
+{# Tracciato del banner. Con `track` (da game.circuits.track_for) disegna il circuito reale; senza, la sagoma storica usata nel login. #}
+<svg class="track" viewBox="0 0 480 224" fill="none" aria-hidden="true"{% if track %} data-circuit="{{ track.key|default:'fallback' }}"{% endif %}>
+  <defs>
+    {% if track %}
+      <path id="lap" d="{{ track.path }}"/>
+    {% elif circuit == 'Monaco' %}
+      <path id="lap" d="M318 168 211 181 179 192Q142 202 108 177L59 136Q45 125 43 114L35 79Q31 54 62 45L122 27Q146 21 155 42L163 60Q168 72 182 67L199 61Q207 58 211 65L224 83Q228 91 218 96L176 110Q165 114 171 122Q175 127 182 124L231 105Q243 101 249 112L261 128Q267 137 279 134L342 112 377 93Q386 89 390 99L394 110 407 105 424 105Q438 104 441 115L446 133Q449 142 439 143L412 143 403 132 389 135 386 148 360 152 351 143 339 144 337 158 324 158Z"/>
+    {% else %}
+      <path id="lap" d="M320 184H177L173 173H161L157 184H132Q71 184 48 135L27 90Q24 84 32 80L40 77 41 65 88 34Q107 22 124 39L147 62Q154 69 162 71L209 91 231 102Q241 107 249 101L258 95Q264 91 274 91L419 91Q457 91 450 130Q439 184 367 184Z"/>
+    {% endif %}
+    <pattern id="finish" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 0h8v8H0z" fill="#17181e"/>
+      <path d="M0 0h4v4H0zM4 4h4v4H4z" fill="white"/>
+    </pattern>
+  </defs>
+  <g stroke-linejoin="round">
+    <use href="#lap" stroke="white" opacity=".07" stroke-width="24"/>
+    <use href="#lap" stroke="#131419" stroke-width="15"/>
+    <use href="#lap" stroke="#fff" stroke-width="7"/>
+    <use href="#lap" stroke="#ff422f" stroke-width="7" stroke-dasharray="335 2000"/>
+  </g>
+  <g transform="translate({% if track %}{{ track.start_x }} {{ track.start_y }}{% else %}304 {% if circuit == 'Monaco' %}170{% else %}184{% endif %}{% endif %})">
+    <path d="M0-6V-39" stroke="white" stroke-width="2"/>
+    <path fill="url(#finish)" d="M1-39h24v16H1z" stroke="white"/>
+    <circle r="7" fill="#17181e" stroke="white" stroke-width="3"/>
+  </g>
+</svg>

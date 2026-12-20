@@ -1,0 +1,356 @@
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST, require_safe
+
+from . import services
+from .circuits import track_for
+from .models import (
+    Driver, League, Membership, ResultVersion, Season, Session, SessionEntry, SessionResult,
+    Weekend,
+)
+
+
+def active_members():
+    # L'MVP utilizza sempre il primo gruppo, indipendentemente dall'account.
+    default_group = League.objects.order_by('pk').values('pk')[:1]
+    return Membership.objects.filter(
+        league_id=default_group, active=True, user__is_active=True,
+    ).select_related('league', 'user')
+
+
+class LeagueLoginForm(AuthenticationForm):
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if not active_members().filter(user=user).exists():
+            raise self.get_invalid_login_error()
+
+
+def league_required(view):
+    @never_cache
+    @login_required
+    @wraps(view)
+    def protected(request, *args, **kwargs):
+        member = active_members().filter(user=request.user).first()
+        if member is None:
+            raise PermissionDenied
+        season = Season.objects.filter(archived=False).order_by('-year').first()
+        if season is None:
+            raise Http404
+        return view(request, member, season, *args, **kwargs)
+
+    return protected
+
+
+def calendar(member, season, weekend_id=None):
+    weekends = list(Weekend.objects.filter(season=season).prefetch_related('sessions__window'))
+    if weekend_id is None:
+        now = timezone.now()
+        # I GP con tutte le sessioni annullate non si aprono all'ingresso: a stagione in
+        # corso il primo con una scadenza futura, a stagione finita l'ultimo disputabile.
+        playable = [
+            (gp, [s for s in gp.sessions.all() if not s.cancelled]) for gp in weekends
+        ]
+        playable = [(gp, sessions) for gp, sessions in playable if sessions]
+        current = next((
+            gp for gp, sessions in playable
+            if any(s.window.deadline > now for s in sessions)
+        ), playable[-1][0] if playable else weekends[-1] if weekends else None)
+    else:
+        current = next((gp for gp in weekends if gp.pk == weekend_id), None)
+        if current is None:
+            raise Http404
+    return {'member': member, 'season': season, 'weekends': weekends, 'weekend': current}
+
+
+def voting_windows(member, weekend, pending_window=None, data=None):
+    now = timezone.now()
+    sessions = weekend.sessions.all()
+    closed = [s.pk for s in sessions if s.window.deadline <= now]
+    # Anche per il gestore, il filtro di segretezza precede la lettura delle scelte.
+    members = list(active_members().order_by('user__username')) if closed else [member]
+    # Stessa regola dei punteggi: l'ultima versione salvata prima del limite effettivo.
+    revisions = services.counted_revisions().filter(
+        Q(prediction__member=member) | Q(prediction__session_id__in=closed),
+        prediction__session__weekend=weekend, prediction__member__in=members,
+    ).select_related('prediction__sessionscore').prefetch_related('picks')
+    votes = {
+        (r.prediction.session_id, r.prediction.member_id): r for r in revisions
+    }
+    official = dict(SessionResult.objects.filter(
+        version__session_id__in=closed, version__official=True,
+    ).values_list('slot', 'entry_id'))
+    official_sessions = set(ResultVersion.objects.filter(
+        session__weekend=weekend, official=True,
+    ).values_list('session_id', flat=True)) if member.manager else set()
+
+    windows = {}
+    for session in sessions:
+        window = session.window
+        group = windows.setdefault(window.pk, {
+            'window': window, 'is_open': window.opens_at <= now < window.deadline,
+            'is_closed': session.pk in closed, 'sessions': [],
+        })
+        listed = list(session.entries.select_related(
+            'team', 'driver', 'substitute__driver',
+        ).order_by('driver__short_name', 'driver__name'))
+        by_id = {e.pk: e for e in listed}
+        # Solo i partecipanti sono selezionabili; gli altri servono a mostrare i voti già dati.
+        entries = [e for e in listed if e.active]
+        slots = services.SLOTS[session.kind]
+        published = all(slot in official for slot in slots)
+        revealed = []
+        personal = {}
+        submitted_at = score = None
+        for player in members:
+            revision = votes.get((session.pk, player.pk))
+            picks = {}
+            points = None
+            if revision:
+                picks = {p.slot: by_id[p.entry_id] for p in revision.picks.all()}
+                if published:
+                    points = getattr(revision.prediction, 'sessionscore', None)
+            if player.pk == member.pk:
+                personal = picks
+                submitted_at = revision.submitted_at if revision else None
+                score = points
+            # Solo a finestra chiusa le scelte degli altri entrano nel contesto.
+            if group['is_closed']:
+                revealed.append({
+                    'member_id': player.pk, 'name': player.user.username,
+                    'picks': [picks.get(s) for s in slots], 'score': points,
+                    'submitted': revision is not None,
+                })
+
+        warnings = []
+        for pick in personal.values():
+            if not pick.active:
+                substitute = getattr(pick, 'substitute', None)
+                text = f'{pick.driver.short_name} non partecipa più a questa sessione'
+                if substitute:
+                    text += f' (sostituito da {substitute.driver.short_name})'
+                if group['is_open'] and not session.cancelled:
+                    text += '. Il tuo voto resta su di lui e non vale punti: aggiornalo se vuoi.'
+                else:
+                    text += '. Il voto resta su di lui e non vale punti.'
+                warnings.append(text)
+
+        fields = []
+        for slot in slots:
+            pick = personal.get(slot)
+            selected = pick.pk if pick else None
+            if pending_window == window.pk and group['is_open']:
+                selected = next((e.pk for e in entries if str(e.pk) == data.get(slot)), None)
+            fields.append({
+                'slot': slot, 'entries': entries, 'selected': selected, 'pick': pick,
+                'official': official.get(slot), 'result': by_id.get(official.get(slot)),
+            })
+        item = {
+            # A finestra aperta una sessione annullata non accetta voti.
+            'votable': group['is_open'] and not session.cancelled,
+            'session': session, 'fields': fields, 'submitted_at': submitted_at,
+            'score': score, 'published': published and not session.cancelled,
+            'revealed': revealed, 'warnings': warnings, 'cancelled': session.cancelled,
+        }
+        if member.manager:
+            item['substitutes'] = Driver.objects.exclude(
+                pk__in=[e.driver_id for e in listed],
+            ).order_by('short_name', 'name')
+            # Sostituzioni e ritiri ancora annullabili: prima del risultato ufficiale.
+            item['undoable'] = [] if session.pk in official_sessions else [
+                e for e in listed if not e.active
+            ]
+        group['sessions'].append(item)
+        group['joint'] = len(group['sessions']) > 1
+        group['votable'] = [i for i in group['sessions'] if i['votable']]
+        # Sessioni non annullate: decidono l'etichetta della chiusura manuale.
+        group['active'] = [i for i in group['sessions'] if not i['cancelled']]
+    return list(windows.values())
+
+
+SESSION_LABELS = {'pole': ('pole', 'annullata'), 'race': ('podio', 'annullato')}
+
+
+def league_table(windows, member=None):
+    """Tabella unica della lega costruita solo da ciò che voting_windows ha già svelato.
+
+    Le colonne delle sessioni con finestra aperta restano senza scelte: il loro
+    contenuto non viene mai letto, quindi non può finire nel contesto o nell'HTML.
+    La riga di chi guarda, se c'è già, sale subito dopo il Risultato ed è evidenziata;
+    nessuna riga viene aggiunta.
+    """
+    items = [(group, item) for group in windows for item in group['sessions']]
+    if not any(group['is_closed'] for group, _ in items):
+        return None
+    segments, rows, states = [], {}, []
+    for group, item in items:
+        kind = item['session'].kind
+        label, void = SESSION_LABELS[kind]
+        segment = {
+            'kind': kind, 'slots': [f['slot'] for f in item['fields']],
+            'revealed': group['is_closed'], 'deadline': group['window'].deadline,
+            'cancelled': item['cancelled'], 'published': item['published'],
+            'result': [f['result'] if item['published'] else None for f in item['fields']],
+        }
+        segments.append(segment)
+        if not group['is_closed']:
+            continue
+        if item['cancelled']:
+            states.append(f'{label} {void}')
+        elif not item['published']:
+            states.append(f'{label} in attesa')
+        for player in item['revealed']:
+            row = rows.setdefault(player['member_id'], {
+                'name': player['name'], 'scores': [], 'notes': [], 'cells': {},
+            })
+            row['cells'][len(segments) - 1] = player['picks']
+            if item['cancelled']:
+                row['notes'].append(('Annullata', f'{label} {void}', False))
+            elif item['published'] and player['score'] is not None:
+                row['scores'].append(player['score'].points)
+            elif item['published'] or not player['submitted']:
+                row['notes'].append(('Assente', f'{label} assente', True))
+            else:
+                row['notes'].append(('In attesa', f'{label} in attesa', False))
+    own = rows.pop(member.pk, None) if member else None
+    ordered = ([own] if own else []) + list(rows.values())
+    for row in ordered:
+        row['own'] = row is own
+        row['total'] = sum(row['scores']) if row['scores'] else None
+        words = {short for short, _, _ in row['notes']}
+        # Una sola dicitura uguale per tutte le sessioni svelate resta breve. Accanto a
+        # un totale restano solo le note personali: annullate e attese sono già nella
+        # riga Risultato.
+        if row['total'] is None and len(words) == 1:
+            row['note'] = words.pop()
+        elif row['total'] is None:
+            row['note'] = ' · '.join(long for _, long, _ in row['notes'])
+        else:
+            row['note'] = ' · '.join(long for _, long, personal in row['notes'] if personal)
+        row['segments'] = []
+        for index, segment in enumerate(segments):
+            if segment['revealed']:
+                row['segments'].append({'picks': row['cells'][index]})
+            else:
+                row['segments'].append({
+                    'locked': True, 'first': row is ordered[0], 'segment': segment,
+                })
+        del row['cells'], row['scores'], row['notes']
+    return {
+        'segments': segments, 'rows': ordered, 'span': len(ordered),
+        'result_note': ' · '.join(states).capitalize(),
+    }
+
+
+def render_weekend(request, member, season, weekend_id, *, status=200, pending_window=None):
+    context = calendar(member, season, weekend_id)
+    if context['weekend'] is None:
+        raise Http404
+    context['windows'] = voting_windows(member, context['weekend'], pending_window, request.POST)
+    context['league'] = league_table(context['windows'], member)
+    context['track'] = track_for(context['weekend'])
+    return render(request, 'game/weekend.html', context, status=status)
+
+
+@league_required
+@require_safe
+def weekend(request, member, season, weekend_id=None):
+    return render_weekend(request, member, season, weekend_id)
+
+
+# Operazioni del gestore sulla singola sessione, inviate al percorso del risultato.
+SESSION_OPERATIONS = {'annulla', 'ripristina', 'sostituisci', 'annulla-sostituzione'}
+
+
+@league_required
+@require_POST
+def change_weekend(request, member, season, action, window_id=None, session_id=None):
+    if action != 'vote' and not member.manager:
+        raise PermissionDenied
+    sessions = Session.objects.filter(weekend__season=season).select_related('window')
+    if action == 'publish':
+        session = get_object_or_404(sessions, pk=session_id)
+        operation = request.POST.get('operazione')
+        if operation:
+            if operation not in SESSION_OPERATIONS:
+                raise Http404
+            action = operation
+    else:
+        session = sessions.filter(window_id=window_id).first()
+        if session is None:
+            raise Http404
+
+    try:
+        if action == 'vote':
+            services.vote(member, session.window, request.POST)
+            success = 'Pronostico salvato.'
+        elif action == 'close':
+            services.close_window(member, session.window)
+            success = 'Votazione chiusa.'
+        elif action in ('annulla', 'ripristina'):
+            services.cancel_session(member, session, cancelled=action == 'annulla')
+            before_deadline = timezone.now() < session.window.deadline
+            if action == 'annulla':
+                success = ('Sessione annullata. Il voto per questa sessione è chiuso.'
+                           if before_deadline else 'Sessione annullata. Punteggi aggiornati.')
+            else:
+                success = ('Sessione ripristinata: si può di nuovo votare fino alla scadenza.'
+                           if before_deadline
+                           else 'Sessione ripristinata. Pubblica il risultato per assegnare i punti.')
+        elif action in ('sostituisci', 'annulla-sostituzione'):
+            entry_id = request.POST.get('entry', '')
+            if not entry_id.isdigit():
+                raise ValidationError('Scegli il pilota che non partecipa.')
+            entry = get_object_or_404(SessionEntry, pk=entry_id, session=session)
+            if action == 'sostituisci':
+                services.replace_entry(member, entry, request.POST)
+                success = 'Partecipanti aggiornati.'
+            else:
+                services.undo_replacement(member, entry)
+                success = f'{entry.driver.name} di nuovo in gara. Partecipanti aggiornati.'
+        else:
+            services.publish(member, session, request.POST)
+            success = 'Risultato pubblicato. Punteggi aggiornati.'
+    except ValidationError as error:
+        messages.error(request, ' '.join(error.messages))
+        return render_weekend(
+            request, member, season, session.weekend_id, status=400,
+            pending_window=window_id if action == 'vote' else None,
+        )
+    messages.success(request, success)
+    return redirect('weekend', weekend_id=session.weekend_id)
+
+
+def render_report(request, member, season, template):
+    from .analytics import report
+
+    seasons = list(Season.objects.order_by('-year'))
+    selected = request.GET.get('stagione')
+    if selected is not None:
+        season = next((item for item in seasons if str(item.year) == selected), None)
+        if season is None:
+            raise Http404
+    context = {'member': member, 'season': season, 'seasons': seasons}
+    # ?versus=<pk>: confronto di precisione, validato in analytics.report.
+    context.update(report(member, season, versus=request.GET.get('versus')))
+    return render(request, template, context)
+
+
+@league_required
+@require_safe
+def standings(request, member, season):
+    return render_report(request, member, season, 'game/standings.html')
+
+
+@league_required
+@require_safe
+def dashboard(request, member, season):
+    return render_report(request, member, season, 'game/dashboard.html')

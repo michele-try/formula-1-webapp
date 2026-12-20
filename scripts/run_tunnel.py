@@ -1,0 +1,277 @@
+#!/usr/bin/env python
+"""Apre la partita del gruppo agli amici tramite un tunnel rapido Cloudflare.
+
+Avvio dalla radice del progetto:
+
+    poetry run python scripts/run_tunnel.py
+
+Il comando applica le migrazioni al database del gruppo, avvia gunicorn su
+127.0.0.1 (porta libera), apre ``cloudflared tunnel --url`` verso quella
+porta, stampa l'indirizzo https://….trycloudflare.com da mandare agli amici e
+resta attivo finché non si preme Ctrl+C (o arriva SIGTERM): allora ferma
+tunnel e server. Non stampa password e rifiuta i database demo.
+"""
+
+import argparse
+import http.client
+import importlib.util
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parent.parent
+DEFAULT_DB = PROJECT / 'gruppo.sqlite3'
+BUNDLED_CLOUDFLARED = PROJECT / '.local' / 'cloudflared-phone'
+SETTINGS = 'config.settings_tunnel'
+URL_PATTERN = re.compile(r'https://([a-z0-9-]+\.trycloudflare\.com)\b')
+
+
+class Stop(Exception):
+    """Richiesta di arresto (Ctrl+C o SIGTERM)."""
+
+
+def demo_reason(path):
+    """Motivo per cui ``path`` va rifiutato come database demo, oppure ``None``.
+
+    Stessa regola di ``config.settings_tunnel``: nomi ``demo*`` o il percorso
+    di ``DEMO_SQLITE_PATH``. Il contenuto (account dimostrativi con password
+    pubblica) è controllato dopo, con Django configurato.
+    """
+    path = Path(path).expanduser().resolve()
+    if path.name.lower().startswith('demo'):
+        return f'il nome {path.name} è riservato ai database demo'
+    demo_env = os.environ.get('DEMO_SQLITE_PATH')
+    if demo_env and Path(demo_env).expanduser().resolve() == path:
+        return 'coincide con DEMO_SQLITE_PATH'
+    if path.is_dir():
+        return 'è una cartella'
+    return None
+
+
+def tunnel_host(log_text):
+    """Ricava l'host del tunnel rapido dal log di cloudflared."""
+    for match in URL_PATTERN.finditer(log_text):
+        if match[1] != 'api.trycloudflare.com':
+            return match[1]
+    return None
+
+
+def find_cloudflared(option):
+    if option:
+        path = shutil.which(option) or (option if Path(option).is_file() else None)
+        return str(Path(path).resolve()) if path else None
+    if BUNDLED_CLOUDFLARED.is_file() and os.access(BUNDLED_CLOUDFLARED, os.X_OK):
+        return str(BUNDLED_CLOUDFLARED)
+    return shutil.which('cloudflared')
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description='Pubblica la partita del gruppo con un tunnel rapido Cloudflare '
+                    '(indirizzo nuovo a ogni avvio, attivo finché il comando gira).')
+    parser.add_argument(
+        '--db', default=os.environ.get('F1_GRUPPO_DB') or str(DEFAULT_DB),
+        help='Database SQLite del gruppo (predefinito: F1_GRUPPO_DB oppure gruppo.sqlite3 '
+             'nella radice). I database demo sono rifiutati.')
+    parser.add_argument(
+        '--cloudflared', default=None,
+        help='Eseguibile di cloudflared (predefinito: .local/cloudflared-phone se esiste, '
+             'altrimenti cloudflared nel PATH).')
+    parser.add_argument(
+        '--workers', type=int, default=2, choices=range(1, 9), metavar='N',
+        help='Processi gunicorn, da 1 a 8 (predefinito: %(default)s).')
+    parser.add_argument(
+        '--protocollo', default='http2', choices=['http2', 'quic', 'auto'],
+        help='Protocollo fra cloudflared e Cloudflare; http2 passa anche dove UDP è '
+             'bloccato (predefinito: %(default)s).')
+    parser.add_argument(
+        '--attesa', type=int, default=60, metavar='SECONDI',
+        help="Secondi massimi di attesa dell'indirizzo del tunnel (predefinito: %(default)s).")
+    return parser.parse_args(argv)
+
+
+def prepare_database(db):
+    """Configura Django sul database del gruppo, lo controlla e lo migra."""
+    os.environ['DJANGO_SETTINGS_MODULE'] = SETTINGS
+    os.environ['F1_GRUPPO_DB'] = str(db)
+    os.environ.pop('F1_TUNNEL_HOST', None)  # nessuna richiesta web in questo processo
+    sys.path.insert(0, str(PROJECT))
+    import django
+    django.setup()
+    from django.core.management import call_command
+    from django.db import connections
+
+    from game.management.commands.giocatori import demo_database_reason
+    from game.models import Membership
+
+    reason = demo_database_reason()
+    if reason:
+        raise SystemExit(f'Database rifiutato: {reason}.')
+    call_command('migrate', interactive=False, verbosity=0)
+    members = Membership.objects.filter(active=True, user__is_active=True).count()
+    connections.close_all()
+    return members
+
+
+def server_command(fd, workers):
+    return [
+        sys.executable, '-m', 'gunicorn', '--bind', f'fd://{fd}',
+        '--workers', str(workers), '--chdir', str(PROJECT),
+        '--forwarded-allow-ips', '127.0.0.1,::1', '--graceful-timeout', '10',
+        # gunicorn 27 apre di default un socket di controllo in /run/user: non serve.
+        '--no-control-socket',
+        'config.wsgi_tunnel:application',
+    ]
+
+
+def server_env(host, db):
+    env = dict(os.environ)
+    env.update(DJANGO_SETTINGS_MODULE=SETTINGS, F1_TUNNEL_HOST=host, F1_GRUPPO_DB=str(db))
+    return env
+
+
+def server_ready(port, host, server, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            return False
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+        try:
+            connection.request('GET', '/login/', headers={
+                'Host': host, 'X-Forwarded-Proto': 'https'})
+            if connection.getresponse().status == 200:
+                return True
+        except OSError:
+            pass
+        finally:
+            connection.close()
+        time.sleep(0.5)
+    return False
+
+
+def stop_process(child):
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def stop_all(children):
+    for child in children:  # ordine di avvio: prima il tunnel, poi il server
+        stop_process(child)
+
+
+def on_signal(signum, frame):
+    # Un secondo Ctrl+C non deve interrompere l'arresto ordinato dei figli.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise Stop
+
+
+def fail(message):
+    print(message, file=sys.stderr, flush=True)
+    return 2
+
+
+def run(args, db, cloudflared):
+    with ExitStack() as cleanup:
+        workdir = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix='f1-tunnel-')))
+        listener = cleanup.enter_context(socket.socket())
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(64)
+        port = listener.getsockname()[1]
+        log_path = workdir / 'cloudflared.log'
+        log = cleanup.enter_context(log_path.open('w'))
+        children = []
+        cleanup.callback(stop_all, children)
+
+        print('Apro il tunnel…', flush=True)
+        # Sessione separata: Ctrl+C arriva solo a questo script, che ferma
+        # i figli nell'ordine giusto (prima il tunnel, poi il server).
+        tunnel = subprocess.Popen(
+            [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
+             '--url', f'http://127.0.0.1:{port}'],
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        children.append(tunnel)
+        deadline = time.monotonic() + args.attesa
+        host = None
+        while time.monotonic() < deadline:
+            host = tunnel_host(log_path.read_text(errors='replace'))
+            if host or tunnel.poll() is not None:
+                break
+            time.sleep(0.5)
+        if not host:
+            stop_process(tunnel)
+            tail = log_path.read_text(errors='replace')[-1500:]
+            return fail(f'Tunnel non disponibile. Ultime righe di cloudflared:\n{tail}')
+
+        server = subprocess.Popen(
+            server_command(listener.fileno(), args.workers), pass_fds=(listener.fileno(),),
+            env=server_env(host, db), cwd=PROJECT, start_new_session=True,
+        )
+        children.append(server)
+        listener.close()
+        if not server_ready(port, host, server):
+            return fail('Il server non risponde: vedi i messaggi di gunicorn qui sopra.')
+
+        print(f'\nIndirizzo da mandare agli amici: https://{host}/', flush=True)
+        print(f'Database del gruppo: {db}', flush=True)
+        print("L'indirizzo cambia a ogni avvio. Ctrl+C per fermare tunnel e server.\n",
+              flush=True)
+        while True:
+            if server.poll() is not None:
+                return fail('Il server si è fermato: chiudo il tunnel.')
+            if tunnel.poll() is not None:
+                tail = log_path.read_text(errors='replace')[-1500:]
+                return fail(f'Il tunnel si è chiuso: fermo il server.\n{tail}')
+            time.sleep(1)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    db = Path(args.db).expanduser().resolve()
+    reason = demo_reason(db)
+    if reason:
+        return fail(f'Database rifiutato: {reason}. Usa il database del gruppo, '
+                    f'ad esempio {DEFAULT_DB}.')
+    if not db.parent.is_dir():
+        return fail(f'La cartella {db.parent} non esiste.')
+    cloudflared = find_cloudflared(args.cloudflared)
+    if not cloudflared:
+        return fail('cloudflared non trovato: indica il percorso con --cloudflared.')
+    if importlib.util.find_spec('gunicorn') is None:
+        return fail('gunicorn non installato: esegui «poetry install».')
+
+    os.umask(0o077)  # database e log nuovi leggibili solo dal proprietario
+    members = prepare_database(db)
+    if not members:
+        prefix = '' if db == DEFAULT_DB else f'F1_GRUPPO_DB={db} '
+        print('Attenzione: nessun iscritto attivo. Aggiungili con\n'
+              f'  {prefix}poetry run python manage.py giocatori '
+              '--settings=config.settings_tunnel aggiungi NOME', flush=True)
+
+    previous = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        return run(args, db, cloudflared)
+    except Stop:
+        print('\nTunnel e server fermati.', flush=True)
+        return 0
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
