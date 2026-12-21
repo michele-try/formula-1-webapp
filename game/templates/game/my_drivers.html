@@ -31,5 +31,5 @@
   <p class="stats-note">Nessuna scelta con esito ufficiale in questa stagione.</p>
   {% endif %}
 </section>
-<p><a class="text-link" href="{% url 'dashboard' %}{% if season.archived %}?stagione={{ season.year }}{% endif %}">Torna alle statistiche</a></p>
+<p><a class="text-link" href="{% url 'dashboard' %}?stagione={{ season.year }}">Torna alle statistiche</a></p>
 {% endblock %}

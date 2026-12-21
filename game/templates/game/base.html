@@ -12,7 +12,7 @@
   <a class="skip" href="#contenuto">Vai al contenuto</a>
   <header class="masthead">
     <div class="shell mast-inner">
-      <a class="brand" href="{% url 'home' %}" aria-label="F1 tra amici, home">
+      <a class="brand" href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="F1 tra amici, home">
         <svg width="48" height="32" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true">
           <path d="M12 2h10l-4 9H8zm20 0h10l-4 9H28zM18 11h10l-4 9H14zm20 0h10l-4 9H34zM4 20h10l-4 9H0zm20 0h10l-4 9H20z"/>
         </svg>
@@ -21,15 +21,18 @@
       {% if user.is_authenticated %}
         {% with page=request.resolver_match.url_name %}
           <nav class="tabs" aria-label="Principale">
-            <a href="{% url 'home' %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>Gran Premi</a>
-            <a href="{% url 'standings' %}" {% if page == 'standings' %}aria-current="page"{% endif %}>Classifica</a>
-            <a href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}>Statistiche</a>
+            <a href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>Gran Premi</a>
+            <a href="{% url 'standings' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'standings' %}aria-current="page"{% endif %}>Classifica</a>
+            <a href="{% url 'dashboard' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'dashboard' or page == 'my_drivers' %}aria-current="page"{% endif %}>Statistiche</a>
           </nav>
         {% endwith %}
         <form class="account" method="post" action="{% url 'logout' %}">
           {% csrf_token %}
-          <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
-          <span class="username">{{ user.username }}</span>
+          {% url 'account' as account_url %}
+          <a class="account-link" href="{{ account_url }}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="Profilo personale di {{ user.username }}"{% if request.resolver_match.url_name == 'account' %} aria-current="page"{% endif %}>
+            <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
+            <span class="username">{{ user.username }}</span>
+          </a>
           <button type="submit" class="logout" title="Esci">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>
             <span class="sr-only">Esci</span>
@@ -39,6 +42,17 @@
     </div>
   </header>
   <main class="shell" id="contenuto">
+    {% if seasons|length > 1 and user.is_authenticated %}
+      {% with page=request.resolver_match.url_name %}
+        <form class="season-switch" method="get" action="{% if page == 'weekend' or page == 'home' %}{% url 'home' %}{% else %}{{ request.path }}{% endif %}">
+          <label for="season-select">Stagione</label>
+          <select id="season-select" name="stagione">
+            {% for option in seasons %}<option value="{{ option.year }}"{% if option.pk == season.pk %} selected{% endif %}>{{ option.year }}</option>{% endfor %}
+          </select>
+          <button type="submit">Vai</button>
+        </form>
+      {% endwith %}
+    {% endif %}
     {% for message in messages %}
       <p class="notice {{ message.tags }}" role="alert">{{ message }}</p>
     {% endfor %}

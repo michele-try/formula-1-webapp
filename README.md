@@ -17,6 +17,18 @@ Si usa un database alla volta sulla porta 8000: ferma il server con `Ctrl+C` pri
 
 **Rigenerare una demo da zero.** Sposta o cancella il file e ricrealo: `mv demo.sqlite3 demo-backup-$(date +%Y%m%d-%H%M).sqlite3`, poi con la stessa `DEMO_SQLITE_PATH` esegui `migrate` e `demo`. Il comando `demo` rifiuta un database già popolato.
 
+**Preparare la stagione 2027.** Il comando `stagione_2027` importa 24 GP, 22 piloti e 11 squadre nel database selezionato. È ripetibile e conserva le rettifiche dei GP già presenti. Dopo le migrazioni, si può verificare l'importazione con `poetry run python manage.py stagione_2027 --dry-run` usando la stessa configurazione del database. Per caricare la stagione nella partita vera, selezionare esplicitamente `DEMO_SQLITE_PATH="$PWD/gruppo.sqlite3"` e usare il comando senza `--dry-run`, a server fermo e dopo un backup. Le aperture sono fissate provvisoriamente al giovedì alle 18:00 (Europe/Vienna), mentre le scadenze derivano dagli orari ufficiali delle sessioni. Prima di ogni weekend il gestore deve confermare l'orario del giro di formazione. I colori sono quelli del 2026 finché non saranno disponibili le livree 2027.
+
+**Integrare lo storico 2026.** A server fermo, preparare una copia di collaudo del gruppo, applicare le migrazioni alla copia e usare `unisci_storico_2026` con `--inventario` per ottenere i nomi dei giocatori da associare. Preparare un file JSON locale e privato che associa ogni nome storico al suo nome di destinazione (anche il gestore). Una persona già iscritta mantiene l'account e la password attuali. I nuovi nomi ammessi con `--crea-account` diventano iscritti solo dello storico, senza accesso. Possono essere abilitati in seguito con `giocatori aggiungi`. Se il proprietario conferma l'uso delle password storiche già distribuite, `--abilita-storici` abilita subito i nuovi giocatori usando gli hash esistenti. I gestori storici richiedono un'abilitazione esplicita con una nuova password.
+
+```bash
+env -u PGDATABASE DEMO_SQLITE_PATH=/percorso/copia.sqlite3 poetry run python manage.py migrate
+env -u PGDATABASE DEMO_SQLITE_PATH=/percorso/copia.sqlite3 poetry run python manage.py unisci_storico_2026 storico-2026.sqlite3 --inventario
+env -u PGDATABASE DEMO_SQLITE_PATH=/percorso/copia.sqlite3 poetry run python manage.py unisci_storico_2026 storico-2026.sqlite3 --mappa /percorso/mappa.json --crea-account --dry-run
+```
+
+La simulazione ricalcola tutti i punteggi e annulla la transazione. Dopo la verifica, ripetere senza `--dry-run` sulla copia di collaudo. Il comando rifiuta una stagione 2026 già presente, per evitare duplicazioni. L'originale e la partita vera richiedono una decisione esplicita prima della sostituzione. Nel sito il selettore «Stagione» consente di consultare i GP, la classifica e le statistiche del 2026 archiviato. Per modificare il proprio nome utente o la password, aprire l'account dall'avatar nella barra superiore.
+
 **Cosa succede quando chiudi l'hosting.** Fermare il server (`Ctrl+C`), lo script del tunnel o spegnere il PC non cancella nulla: voti, risultati e account restano nel file `.sqlite3` e ritornano al successivo avvio sullo stesso file. Con il tunnel spento gli amici non raggiungono l'app; al riavvio lo script stampa un indirizzo nuovo da rimandare. I dati spariscono solo se cancelli o sovrascrivi il file: per la partita vera fai una copia di `gruppo.sqlite3` a server fermo, per esempio `cp gruppo.sqlite3 ~/backup/gruppo-$(date +%F).sqlite3`.
 
 ## Avvio in Linux o WSL
@@ -92,4 +104,4 @@ poetry run python manage.py giocatori --settings=config.settings_tunnel elenco
 
 Apri la partita con `poetry run python scripts/run_tunnel.py`. Il comando applica le migrazioni, avvia il server su 127.0.0.1 e il tunnel e stampa l'indirizzo da mandare agli amici. `Ctrl+C` ferma tutto. Usa `.local/cloudflared-phone` se presente, altrimenti `cloudflared` nel PATH (`--cloudflared PERCORSO` per sceglierlo). `--db PERCORSO` o `F1_GRUPPO_DB` cambiano database; i database demo sono rifiutati.
 
-Limiti: chi conosce l'indirizzo vede la pagina di accesso e la protezione è la password; Cloudflare termina HTTPS e vede il traffico; non c'è limite ai tentativi di accesso. Senza un calendario caricato la pagina dei GP risponde 404: classifica e statistiche funzionano. Spegni il tunnel quando non serve.
+Limiti: chi conosce l'indirizzo vede la pagina di accesso e la protezione è la password; Cloudflare termina HTTPS e vede il traffico; non c'è limite ai tentativi di accesso. Senza un calendario caricato la pagina dei GP mostra «Nessun GP in calendario». Spegni il tunnel quando non serve.

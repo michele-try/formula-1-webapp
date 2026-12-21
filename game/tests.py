@@ -1064,3 +1064,21 @@ class CircuitBannerTests(WeekendTestCase):
         page = self.client.get(reverse('weekend', args=[unknown.pk]))
         self.assertContains(page, 'data-circuit="fallback"')
         self.assertNotContains(page, 'class="flag"')
+
+    def test_login_uses_real_monza_track(self):
+        from .circuits import TRACKS
+        page = self.client.get(reverse('login'))
+        self.assertContains(page, 'data-circuit="it-1922"')
+        self.assertContains(page, TRACKS['it-1922']['path'])
+
+    def test_new_2027_circuits_have_tracks_and_flags(self):
+        from .circuits import track_for
+        for name, circuit, key in (
+            ('Portogallo', 'Autódromo Internacional do Algarve', 'pt-2008'),
+            ('Turchia', 'Istanbul Park', 'tr-2005'),
+        ):
+            with self.subTest(name=name):
+                track = track_for(self.gp(name, circuit))
+                self.assertEqual(track['key'], key)
+                self.assertFalse(track['fallback'])
+                self.assertIsNotNone(track['flag'])

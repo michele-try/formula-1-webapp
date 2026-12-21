@@ -49,7 +49,7 @@
     <h2>La tua precisione</h2>
     {% if versus_options %}
     <form class="versus-form" method="get" action="{% url 'dashboard' %}#precisione" data-versus>
-      {% if season.archived %}<input type="hidden" name="stagione" value="{{ season.year }}">{% endif %}
+      <input type="hidden" name="stagione" value="{{ season.year }}">
       <label for="versus-select">Confronta con</label>
       <select id="versus-select" name="versus">
         <option value="">Nessuno</option>
@@ -89,6 +89,27 @@
       {% endif %}
     </div>
     {% endfor %}
+    {% endif %}
+    {% if versus %}
+    <h3>Piloti scelti a confronto</h3>
+    <p class="stats-note">Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale.</p>
+    {% if versus_drivers %}
+    <div class="stats-table">
+      <table aria-label="Confronto delle scelte pubbliche per pilota">
+        <thead><tr><th>Pilota</th><th>Tu</th><th>{{ versus.name }}</th></tr></thead>
+        <tbody>
+          {% for pilot in versus_drivers %}
+          <tr>
+            <th scope="row"><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></th>
+            <td>{{ pilot.own }}</td><td>{{ pilot.other }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="stats-note">Nessuna scelta con esito ufficiale da confrontare.</p>
+    {% endif %}
     {% endif %}
   </section>
 
@@ -209,7 +230,7 @@
       </table>
     </div>
     {% else %}<p class="stats-note">Nessuna coppia valutata.</p>{% endif %}
-    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if season.archived %}?stagione={{ season.year }}{% endif %}">I miei piloti: i tuoi punti con ciascun pilota</a></p>
+    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.year }}{% endif %}">I miei piloti: i tuoi punti con ciascun pilota</a></p>
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}" defer></script>

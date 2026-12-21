@@ -1,13 +1,17 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from game import views, views_personal
+from game import views, views_account, views_personal
+from game.circuits import track_for
+from game.models import Weekend
 
 urlpatterns = [
     path('login/', LoginView.as_view(
         template_name='game/login.html', authentication_form=views.LeagueLoginForm,
+        extra_context={'track': track_for(Weekend(circuit='Monza'))},
     ), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),
+    path('account/', views_account.account, name='account'),
     path('', views.weekend, name='home'),
     path('gp/<int:weekend_id>/', views.weekend, name='weekend'),
     path('vota/<int:window_id>/', views.change_weekend, {'action': 'vote'}, name='vote'),

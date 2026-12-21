@@ -80,6 +80,8 @@ thead th { font-size: .76rem; letter-spacing: .08em; color: var(--muted); text-t
 .tabs a[aria-current] { color: var(--ink); box-shadow: inset 0 -3px var(--accent) }
 .tabs a:hover, .logout:hover { color: var(--accent) }
 .account { margin-left: auto; gap: 10px; font-weight: 700 }
+.account-link { display: flex; align-items: center; gap: 6px }
+.account-link:hover, .account-link[aria-current] { color: var(--accent) }
 .username { max-width: 14vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .avatar {
   display: grid;
@@ -92,6 +94,10 @@ thead th { font-size: .76rem; letter-spacing: .08em; color: var(--muted); text-t
   font-size: .9rem;
 }
 .logout { color: var(--muted); background: transparent; padding: 10px; margin-right: -6px }
+.season-switch { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: .88rem }
+.season-switch select, .season-switch button { width: auto; min-height: 36px; border: 1px solid var(--line); background-color: white; border-radius: 6px; padding: 5px 9px; color: var(--ink) }
+.season-switch select { padding-right: 32px }
+.season-switch button { cursor: pointer }
 
 /* Track artwork */
 .asphalt {

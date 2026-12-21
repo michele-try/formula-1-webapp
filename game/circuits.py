@@ -82,6 +82,8 @@ VENUES = {
     'qa-2004': ('Qatar', 'Lusail', 'Losail', 'Lusail International Circuit',
                 'Losail International Circuit'),
     'ae-2009': ('Abu Dhabi', 'Yas Marina', 'Yas Marina Circuit'),
+    'pt-2008': ('Portogallo', 'Portimão', 'Autódromo Internacional do Algarve', 'Algarve International Circuit'),
+    'tr-2005': ('Turchia', 'Istanbul', 'Istanbul Park', 'Intercity Istanbul Park'),
 }
 
 # Ripiego neutro dichiarato per circuiti assenti dal dataset: un ovale generico.
@@ -201,6 +203,12 @@ FLAGS = {
     'az': (_bands(['#00b5e2', '#ef3340', '#509e2f'])
            + '<circle cx="14.2" cy="10" r="3" fill="#fff"/><circle cx="15" cy="10" r="2.4" fill="#ef3340"/>'
            + _star(17.8, 10, 1.4, points=8, inner=.5)),
+    'pt': (_bands(['#046a38', '#da291c'], vertical=True, weights=[2, 3])
+           + '<circle cx="12" cy="10" r="3.5" fill="none" stroke="#ffcc00" stroke-width="1.5"/>'
+           + '<path d="M10 7h4v4q0 2-2 2t-2-2z" fill="#fff" stroke="#da291c" stroke-width=".65"/>'),
+    'tr': ('<rect width="30" height="20" fill="#e30a17"/>'
+           '<circle cx="11" cy="10" r="5" fill="#fff"/><circle cx="12.5" cy="10" r="4" fill="#e30a17"/>'
+           + _star(18, 10, 2.5)),
 }
 
 

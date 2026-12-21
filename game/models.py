@@ -134,6 +134,8 @@ class Membership(m.Model):
     league = m.ForeignKey(League, on_delete=m.CASCADE)
     manager = m.BooleanField(default=False)
     active = m.BooleanField(default=True)
+    # Giocatore importato esclusivamente per conservare i pronostici storici.
+    historical_only = m.BooleanField(default=False)
 
     class Meta:
         unique_together = [('league', 'user')]

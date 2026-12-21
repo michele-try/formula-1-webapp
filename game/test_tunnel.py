@@ -259,6 +259,19 @@ class GiocatoriCommandTests(TestCase):
         names = set(get_user_model().objects.values_list('username', flat=True))
         self.assertEqual(names, {'carla'})
 
+    def test_historical_account_requires_explicit_activation(self):
+        self.run_command('aggiungi', 'carla')
+        user = get_user_model().objects.create_user('storico')
+        member = Membership.objects.create(user=user, league=League.objects.get(), historical_only=True)
+        self.assertIn('storico: giocatore, solo storico', self.run_command('elenco'))
+        with self.assertRaises(CommandError):
+            self.run_command('reimposta', 'storico')
+        password = self.password(self.run_command('aggiungi', 'storico'))
+        member.refresh_from_db()
+        user.refresh_from_db()
+        self.assertFalse(member.historical_only)
+        self.assertTrue(user.check_password(password))
+
     def test_refuses_demo_database(self):
         call_command('demo', stdout=StringIO())
         with self.assertRaisesMessage(CommandError, 'Database demo rifiutato'):

@@ -20,11 +20,13 @@ Il Lead ha ripreso il progetto in Claude Code. La conversazione condivisa su Cha
 
 **Completato e verificato dal Lead (195 test OK):** storico 2026 con il foglio come fonte; statistiche con palette stabile, legenda interattiva, vista "Per scelta", medaglie e colonne ordinabili, versus nella precisione; riga personale nei pronostici della lega; tracciati reali e bandiere per tutti i GP. Revisioni QA indipendenti senza difetti. [Report](reports/2026-12-20-storico-2026.md). Credenziali dello storico consegnate al proprietario.
 
-**In attesa del proprietario:** confronto delle liste dei piloti nel versus (riservatezza di «I miei piloti»); occasioni di partecipazione per chi si iscrive a metà stagione.
+**Decisioni del proprietario:** il Versus confronta esclusivamente dati pubblici; le occasioni di partecipazione sono conteggiate dall'inizio della stagione anche per chi si iscrive a metà stagione.
 
-**Prossimo passo proposto:** calendario e piloti 2027 per la partita vera, correzione manuale di cognomi e colori, pagina vuota al posto del 404 senza weekend; prova reale del tunnel da telefono a cura del proprietario.
+**Completato e verificato dal Lead (209 test OK):** comando `stagione_2027` con calendario ufficiale e griglia iniziale, correzioni di cognomi e colori in Gestione GP, pagina calendario vuoto, tracciato reale di Monza nel login, Versus con scelte pubbliche e partecipazione da inizio stagione. Revisione QA indipendente e collaudo Chromium superati. Importazione sul database della partita vera ancora da eseguire su indicazione del proprietario. Dettagli nel [report di stato](docs/status_report.md). Rimane la prova reale del tunnel da telefono a cura del proprietario.
 
-**Accesso web:** il proprietario sceglie un tunnel Cloudflare verso il proprio PC (accesso disponibile solo a PC acceso). Il survey 2027 è fuori perimetro per ora. Il tunnel temporaneo dell'anteprima telefono è stato fermato il 20/12 alle 17:16; la demo locale su `127.0.0.1:8000` resta attiva. Scelto il tunnel rapido (indirizzo `trycloudflare.com` che cambia a ogni avvio). Mancano ancora la creazione del calendario reale e dei piloti 2027: oggi solo il comando `demo` crea weekend.
+**Completato e installato (226 test OK):** selettore 2026/2027, slider persistente, Ada fuori dai pronostici se non vota, pagina account con modifica permanente di nome utente e password. Su autorizzazione del proprietario `gruppo.sqlite3` è stato aggiornato con le due stagioni (48 GP, 356 pronostici storici, 775 punti verificati), nove giocatori attivi e Ada unico gestore. Backup del gruppo originale verificato e conservato in `.local/`; database sorgente storico intatto. Tre collaudi Chromium superati, integrità SQLite confermata dopo la sostituzione. Server fermo. Dettagli nel [report di stato](docs/status_report.md).
+
+**Accesso web:** il proprietario sceglie un tunnel Cloudflare verso il proprio PC (accesso disponibile solo a PC acceso). Il survey 2027 è fuori perimetro per ora. Il tunnel temporaneo dell'anteprima telefono è stato fermato il 20/12 alle 17:16. Scelto il tunnel rapido (indirizzo `trycloudflare.com` che cambia a ogni avvio). Il calendario 2027 è stato caricato nella partita vera; il server è fermo dopo l'integrazione.
 
 ## Demo locale pronta per la prova del proprietario
 

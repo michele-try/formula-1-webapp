@@ -137,6 +137,12 @@ class Command(BaseCommand):
         member, created = Membership.objects.get_or_create(
             user=user, league=league, defaults={'manager': bool(options['gestore'])})
         changed = []
+        if member.historical_only:
+            member.historical_only = False
+            changed.append('historical_only')
+            password = new_password(user)
+            user.set_password(password)
+            user.save(update_fields=['password'])
         if not member.active:
             member.active = True
             changed.append('active')
@@ -156,6 +162,8 @@ class Command(BaseCommand):
 
     def reset(self, username):
         member = self.membership(username)
+        if member.historical_only:
+            raise CommandError('Iscritto solo nello storico: usa «aggiungi» per abilitarne l’accesso.')
         user = member.user
         password = new_password(user)
         while user.check_password(password):  # praticamente impossibile, ma esplicito
@@ -184,6 +192,8 @@ class Command(BaseCommand):
         for member in members:
             role = 'gestore' if member.manager else 'giocatore'
             state = 'attivo' if member.active and member.user.is_active else 'disattivato'
+            if member.historical_only:
+                state = 'solo storico'
             last = member.user.last_login
             seen = timezone.localtime(last).strftime('%Y-%m-%d %H:%M') if last else 'mai'
             self.stdout.write(f'- {member.user.username}: {role}, {state}, ultimo accesso {seen}')

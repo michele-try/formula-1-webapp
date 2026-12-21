@@ -14,7 +14,7 @@
     {% include 'game/track.html' with track=track %}
   </header>
 
-  <nav class="calendar" aria-label="Calendario dei Gran Premi">
+  <nav class="calendar" aria-label="Calendario dei Gran Premi" data-calendar-season="{{ season.year }}">
     {% for gp in weekends %}
       <a href="{% url 'weekend' gp.pk %}" {% if gp.pk == weekend.pk %}aria-current="page"{% endif %}>
         <span>{{ gp.round_no|stringformat:"02d" }}</span> {{ gp.name }}
@@ -79,7 +79,7 @@
                 <span>{{ warning }}</span>
               </p>
             {% endfor %}
-            {% if not item.cancelled or item.submitted_at %}
+            {% if not item.cancelled or item.submitted %}
             <div class="choices">
               {% for field in item.fields %}
                 <label>
@@ -111,7 +111,7 @@
                 {% else %}Risultato in attesa{% endif %}
               </p>
               {% if item.cancelled %}
-              {% elif not item.submitted_at %}<p>Pronostico assente</p>
+              {% elif not item.submitted %}<p>Pronostico assente</p>
               {% elif item.score %}<p><b>{{ item.score.points }} punti</b> per questa sessione</p>{% endif %}
             {% elif item.cancelled %}
               <p class="result"><strong class="void">Sessione annullata · voto chiuso, nessun punto assegnato</strong></p>
@@ -203,11 +203,11 @@
     {% endif %}
   </section>
 
-  {% if member.manager %}
+  {% if member.manager and not season.archived %}
     <details class="card management">
       <summary>
         <span class="summary-title">Gestione GP</span>
-        <span class="summary-hint">Solo per il gestore: chiusure, risultati, annullamenti e sostituzioni</span>
+        <span class="summary-hint">Solo per il gestore: chiusure, risultati, annullamenti, sostituzioni e anagrafica</span>
       </summary>
       <section class="manage-group" aria-labelledby="gestione-sessioni">
         <h3 id="gestione-sessioni">Votazioni e risultati</h3>
@@ -338,9 +338,62 @@
           {% endfor %}
         {% endfor %}
       </section>
+      {% if display_drivers or display_teams %}
+        <section class="manage-group" aria-labelledby="gestione-anagrafica">
+          <h3 id="gestione-anagrafica">Cognomi e colori</h3>
+          <p class="hint">Le correzioni valgono per tutti i GP in cui compare lo stesso pilota o la stessa squadra, anche nello storico.</p>
+          {% if display_drivers %}
+            <form class="manage-block" method="post" action="{% url 'publish' windows.0.sessions.0.session.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="operazione" value="correggi-cognome">
+              <h4>Cognome del pilota</h4>
+              <div class="swap-grid">
+                <label class="field">
+                  <span class="choice-label">Pilota</span>
+                  <select name="target" required>
+                    <option value="">Scegli pilota</option>
+                    {% for driver in display_drivers %}
+                      <option value="{{ driver.pk }}">{{ driver.code }} · {{ driver.short_name }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="choice-label">Nuovo cognome</span>
+                  <input name="short_name" maxlength="40" required>
+                </label>
+              </div>
+              <button type="submit">Salva cognome</button>
+            </form>
+          {% endif %}
+          {% if display_teams %}
+            <form class="manage-block" method="post" action="{% url 'publish' windows.0.sessions.0.session.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="operazione" value="correggi-colore">
+              <h4>Colore della squadra</h4>
+              <div class="swap-grid">
+                <label class="field">
+                  <span class="choice-label">Squadra</span>
+                  <select name="target" required>
+                    <option value="">Scegli squadra</option>
+                    {% for team in display_teams %}
+                      <option value="{{ team.pk }}">{{ team.name }} · {{ team.color }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="choice-label">Nuovo colore (#RRGGBB)</span>
+                  <input name="color" maxlength="7" pattern="#[0-9A-Fa-f]{6}" placeholder="#E8002D" required>
+                </label>
+              </div>
+              <button type="submit">Salva colore</button>
+            </form>
+          {% endif %}
+        </section>
+      {% endif %}
     </details>
   {% endif %}
 
+  <script src="{% static 'game/calendar.js' %}" defer></script>
   <script src="{% static 'game/driver-select.js' %}" defer></script>
   <script>
     const rules = document.querySelector(".rules");

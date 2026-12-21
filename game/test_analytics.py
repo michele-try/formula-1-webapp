@@ -64,6 +64,28 @@ class AnalyticsBase(TestCase):
 
 
 class AnalyticsTests(AnalyticsBase):
+    def test_imported_historical_player_only_appears_in_archived_season(self):
+        historic = Membership.objects.create(
+            user=get_user_model().objects.create_user('storico'),
+            league=self.ada.league,
+        )
+        self.submit(historic, self.pole, self.qualification)
+        self.close(self.pole)
+        publish(self.ada, self.pole, self.qualification)
+        historic.historical_only = True
+        historic.save(update_fields=['historical_only'])
+        current = report(self.ada, self.season)
+        self.assertNotIn('storico', [row['name'] for row in current['ranking']])
+        with self.assertRaises(PermissionDenied):
+            report(historic, self.season)
+
+        self.season.archived = True
+        self.season.save(update_fields=['archived'])
+        archived = report(self.ada, self.season)
+        self.assertEqual([(row['name'], row['total']) for row in archived['ranking']], [('storico', 5)])
+        with self.assertRaises(PermissionDenied):
+            report(historic, self.season)
+
     def test_driver_attribution_and_correction(self):
         self.submit(self.ada, self.pole, self.qualification)
         self.submit(self.ada, self.race, self.podium)
@@ -829,6 +851,42 @@ class VersusTests(AnalyticsBase):
         self.assertIsNone(report(self.ada, self.season, versus=str(fede.pk))['versus'])
         self.client.force_login(self.ada.user)
         self.assertNotContains(self.client.get(reverse('dashboard'), {'versus': fede.pk}), 'fede')
+
+    def test_driver_comparison_uses_only_public_evaluated_choices(self):
+        data = report(self.ada, self.season, versus=str(self.bruno.pk))
+        rows = data['versus_drivers']
+        self.assertEqual({row['code']: (row['own'], row['other']) for row in rows},
+                         {'NOR': (2, 1), 'LEC': (1, 1), 'VER': (1, 1)})
+        for row in rows:
+            self.assertEqual(set(row), {'code', 'surname', 'color', 'own', 'other'})
+        self.assertEqual(report(self.ada, self.season)['versus_drivers'], [])
+        self.submit(self.bruno, self.joint_race, self.joint)
+        self.close(self.joint_race)
+        # Le scelte chiuse in attesa di risultato non entrano nella lista valutata.
+        self.assertEqual(report(self.ada, self.season, versus=str(self.bruno.pk))['versus_drivers'], rows)
+        publish(self.ada, self.joint_pole, self.joint)
+        publish(self.ada, self.joint_race, self.joint)
+        updated = report(self.ada, self.season, versus=str(self.bruno.pk))['versus_drivers']
+        self.assertEqual({row['code']: (row['own'], row['other']) for row in updated},
+                         {'NOR': (2, 3), 'LEC': (1, 2), 'VER': (1, 2)})
+        self.client.force_login(self.ada.user)
+        url = reverse('dashboard')
+        self.assertContains(self.client.get(url, {'versus': self.bruno.pk}),
+                            'Confronto delle scelte pubbliche per pilota')
+        self.assertNotContains(self.client.get(url), 'Confronto delle scelte pubbliche per pilota')
+
+    def test_late_member_has_chances_from_first_round(self):
+        # Iscrizione creata dopo la chiusura del primo weekend.
+        late = Membership.objects.create(user=get_user_model().objects.create_user('tardi'),
+                                         league=self.ada.league)
+        self.submit(late, self.joint_race, self.joint)
+        self.close(self.joint_race)
+        publish(self.ada, self.joint_pole, self.joint)
+        publish(self.ada, self.joint_race, self.joint)
+        own = report(late, self.season)['accuracy']
+        self.assertEqual([(s['chances'], s['played'], s['rate']) for s in own], [(2, 1, 100)] * 4)
+        other = report(self.ada, self.season, versus=str(late.pk))['versus']['accuracy']
+        self.assertEqual(other, own)
 
     def test_non_voting_manager_can_use_versus(self):
         data = report(self.carla, self.season, versus=str(self.bruno.pk))

@@ -220,6 +220,16 @@ def _versus_pk(raw, member, voters):
     return pk if pk in voters and pk != member.pk else None
 
 
+def _versus_drivers(member_pk, rival_pk, choices, pilots):
+    """Conteggi delle scelte pubbliche valutate, senza dati della pagina personale."""
+    codes = {code for pk, code in choices if pk in (member_pk, rival_pk)}
+    return sorted(
+        (dict(pilots[code], own=choices[member_pk, code], other=choices[rival_pk, code])
+         for code in codes),
+        key=lambda row: (row['surname'].casefold(), row['code']),
+    )
+
+
 def report(member, season, versus=None):
     # Tutti gli iscritti della lega, anche inattivi o mai votanti, in ordine di
     # iscrizione (pk): la posizione in questo elenco fissa il colore del giocatore,
@@ -228,13 +238,17 @@ def report(member, season, versus=None):
         participated=Exists(Revision.objects.filter(
             prediction__member_id=OuterRef('pk'), prediction__session__weekend__season=season,
         )),
-    ).order_by('pk').values_list('pk', 'user__username', 'active', 'user__is_active', 'participated'))
+    ).order_by('pk').values_list(
+        'pk', 'user__username', 'active', 'user__is_active', 'participated', 'historical_only',
+    ))
     palette = {pk: i for i, (pk, *_) in enumerate(roster)}
     members = [row for row in roster if row[2] and row[3]]
     if season.archived:
-        if member.pk not in {row[0] for row in members}:
+        if member.pk not in {row[0] for row in members if not row[5]}:
             raise PermissionDenied
         members = [row for row in members if row[4]]
+    else:
+        members = [row for row in members if not row[5]]
     members = sorted(((pk, name) for pk, name, *_ in members), key=lambda row: row[1])
     players = {
         pk: dict(name=name, me=pk == member.pk, total=0, pole=0, race=0, bonus=0, cumulative=[])
@@ -319,6 +333,8 @@ def report(member, season, versus=None):
                     row[kind] = 'In attesa'
                     continue
                 stats = accuracy[pk]
+                # Tutte le occasioni ufficiali della stagione valgono anche per
+                # chi si iscrive a stagione iniziata (decisione del proprietario).
                 for slot in SLOTS[kind]:
                     stats[slot]['chances'] += 1
                 revision = votes.get((pk, sid))
@@ -381,13 +397,15 @@ def report(member, season, versus=None):
         key=lambda rival: (rival['name'].casefold(), rival['name']),
     )
     rival = _versus_pk(versus, member, voters)
+    versus_drivers = []
     if rival is not None:
         rival = next(r for r in rivals if r['pk'] == rival)
         rival['accuracy'] = list(accuracy[rival['pk']].values())
         mine = [dict(stat, other=other) for stat, other in zip(mine, rival['accuracy'])]
+        versus_drivers = _versus_drivers(member.pk, rival['pk'], choices, pilots)
     return {
         'ranking': ranking, 'breakdown': breakdown, 'accuracy': mine,
-        'versus_options': rivals, 'versus': rival,
+        'versus_options': rivals, 'versus': rival, 'versus_drivers': versus_drivers,
         'my_color': players.get(member.pk, {}).get('color', COLORS[0]),
         'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
         'cancelled_count': len(cancelled),

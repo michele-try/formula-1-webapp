@@ -49,7 +49,7 @@ def lock_weekend(member, weekend_id, *, manager=False):
         raise ValidationError('La stagione è archiviata.')
     active = Membership.objects.select_for_update().filter(
         pk=member.pk, user_id=member.user_id, league_id=member.league_id,
-        active=True, user__is_active=True,
+        active=True, user__is_active=True, historical_only=False,
     )
     if manager:
         active = active.filter(manager=True)

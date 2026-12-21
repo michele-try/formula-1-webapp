@@ -5,7 +5,7 @@
     <div class="asphalt login-art">
       <span class="eyebrow">Formula 1 &nbsp; / &nbsp; Lega privata</span>
       <p>Chi sale<br>sul podio?</p>
-      {% include 'game/track.html' with circuit='Monza' %}
+      {% include 'game/track.html' %}
     </div>
     <form class="login-form" method="post" action="{% url 'login' %}">
       {% csrf_token %}

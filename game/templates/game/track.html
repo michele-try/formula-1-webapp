@@ -1,4 +1,4 @@
-{# Tracciato del banner. Con `track` (da game.circuits.track_for) disegna il circuito reale; senza, la sagoma storica usata nel login. #}
+{# Tracciato del banner. Con `track` (da game.circuits.track_for) disegna il circuito reale; senza, usa una sagoma di riserva. #}
 <svg class="track" viewBox="0 0 480 224" fill="none" aria-hidden="true"{% if track %} data-circuit="{{ track.key|default:'fallback' }}"{% endif %}>
   <defs>
     {% if track %}

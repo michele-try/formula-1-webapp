@@ -1,4 +1,4 @@
-from functools import wraps
+from functools import partial, wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST, require_safe
 from . import services
 from .circuits import track_for
 from .models import (
-    Driver, League, Membership, ResultVersion, Season, Session, SessionEntry, SessionResult,
+    Driver, League, Membership, ResultVersion, Revision, Season, Session, SessionEntry, SessionResult, Team,
     Weekend,
 )
 
@@ -23,7 +23,7 @@ def active_members():
     # L'MVP utilizza sempre il primo gruppo, indipendentemente dall'account.
     default_group = League.objects.order_by('pk').values('pk')[:1]
     return Membership.objects.filter(
-        league_id=default_group, active=True, user__is_active=True,
+        league_id=default_group, active=True, user__is_active=True, historical_only=False,
     ).select_related('league', 'user')
 
 
@@ -34,7 +34,10 @@ class LeagueLoginForm(AuthenticationForm):
             raise self.get_invalid_login_error()
 
 
-def league_required(view):
+def league_required(view=None, *, allow_missing_season=False):
+    if view is None:
+        return partial(league_required, allow_missing_season=allow_missing_season)
+
     @never_cache
     @login_required
     @wraps(view)
@@ -43,7 +46,18 @@ def league_required(view):
         if member is None:
             raise PermissionDenied
         season = Season.objects.filter(archived=False).order_by('-year').first()
-        if season is None:
+        if request.method in ('GET', 'HEAD'):
+            selected = request.GET.get('stagione')
+            if selected is not None:
+                season = next((item for item in Season.objects.all() if str(item.year) == selected), None)
+                if season is None:
+                    raise Http404
+            elif kwargs.get('weekend_id') is not None:
+                season = get_object_or_404(Weekend.objects.select_related('season'),
+                                           pk=kwargs['weekend_id']).season
+            elif season is None:
+                season = Season.objects.order_by('-year').first()
+        if season is None and not allow_missing_season:
             raise Http404
         return view(request, member, season, *args, **kwargs)
 
@@ -62,7 +76,7 @@ def calendar(member, season, weekend_id=None):
         playable = [(gp, sessions) for gp, sessions in playable if sessions]
         current = next((
             gp for gp, sessions in playable
-            if any(s.window.deadline > now for s in sessions)
+            if not season.archived and any(s.window.deadline and s.window.deadline > now for s in sessions)
         ), playable[-1][0] if playable else weekends[-1] if weekends else None)
     else:
         current = next((gp for gp in weekends if gp.pk == weekend_id), None)
@@ -74,9 +88,30 @@ def calendar(member, season, weekend_id=None):
 def voting_windows(member, weekend, pending_window=None, data=None):
     now = timezone.now()
     sessions = weekend.sessions.all()
-    closed = [s.pk for s in sessions if s.window.deadline <= now]
+    archived = weekend.season.archived
+    closed = [s.pk for s in sessions if archived or (s.window.deadline and s.window.deadline <= now)]
     # Anche per il gestore, il filtro di segretezza precede la lettura delle scelte.
-    members = list(active_members().order_by('user__username')) if closed else [member]
+    members = [member]
+    visible_members = set()
+    if closed:
+        roster = Membership.objects.filter(league=member.league, active=True, user__is_active=True)
+        if not archived:
+            roster = roster.filter(historical_only=False)
+        members = list(roster.select_related('user').order_by('user__username'))
+        # La presenza in una sessione chiusa resta pubblica anche quando una
+        # scadenza anticipata rende il pronostico precedentemente inviato non valido.
+        public_votes = Revision.objects.filter(
+            prediction__member__in=members, prediction__session__weekend__season=weekend.season,
+        )
+        if not archived:
+            public_votes = public_votes.filter(
+                Q(prediction__session__window__closed_at__lte=now) |
+                Q(prediction__session__window__closed_at__isnull=True,
+                  prediction__session__window__closes_at__lte=now),
+            )
+        visible_members = set(public_votes.values_list('prediction__member_id', flat=True))
+        if not archived:
+            visible_members.update(player.pk for player in members if not player.manager)
     # Stessa regola dei punteggi: l'ultima versione salvata prima del limite effettivo.
     revisions = services.counted_revisions().filter(
         Q(prediction__member=member) | Q(prediction__session_id__in=closed),
@@ -96,7 +131,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
     for session in sessions:
         window = session.window
         group = windows.setdefault(window.pk, {
-            'window': window, 'is_open': window.opens_at <= now < window.deadline,
+            'window': window, 'is_open': not archived and bool(window.opens_at and window.deadline and window.opens_at <= now < window.deadline),
             'is_closed': session.pk in closed, 'sessions': [],
         })
         listed = list(session.entries.select_related(
@@ -110,6 +145,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
         revealed = []
         personal = {}
         submitted_at = score = None
+        submitted = False
         for player in members:
             revision = votes.get((session.pk, player.pk))
             picks = {}
@@ -121,9 +157,10 @@ def voting_windows(member, weekend, pending_window=None, data=None):
             if player.pk == member.pk:
                 personal = picks
                 submitted_at = revision.submitted_at if revision else None
+                submitted = revision is not None
                 score = points
             # Solo a finestra chiusa le scelte degli altri entrano nel contesto.
-            if group['is_closed']:
+            if group['is_closed'] and player.pk in visible_members:
                 revealed.append({
                     'member_id': player.pk, 'name': player.user.username,
                     'picks': [picks.get(s) for s in slots], 'score': points,
@@ -156,11 +193,11 @@ def voting_windows(member, weekend, pending_window=None, data=None):
         item = {
             # A finestra aperta una sessione annullata non accetta voti.
             'votable': group['is_open'] and not session.cancelled,
-            'session': session, 'fields': fields, 'submitted_at': submitted_at,
+            'session': session, 'fields': fields, 'submitted_at': submitted_at, 'submitted': submitted,
             'score': score, 'published': published and not session.cancelled,
             'revealed': revealed, 'warnings': warnings, 'cancelled': session.cancelled,
         }
-        if member.manager:
+        if member.manager and not archived:
             item['substitutes'] = Driver.objects.exclude(
                 pk__in=[e.driver_id for e in listed],
             ).order_by('short_name', 'name')
@@ -251,23 +288,58 @@ def league_table(windows, member=None):
 
 
 def render_weekend(request, member, season, weekend_id, *, status=200, pending_window=None):
+    seasons = list(Season.objects.order_by('-year'))
+    if season is None:
+        if weekend_id is not None:
+            raise Http404
+        return render(request, 'game/no_weekend.html', {'member': member, 'seasons': seasons})
     context = calendar(member, season, weekend_id)
+    context['seasons'] = seasons
     if context['weekend'] is None:
-        raise Http404
+        return render(request, 'game/no_weekend.html', context)
     context['windows'] = voting_windows(member, context['weekend'], pending_window, request.POST)
     context['league'] = league_table(context['windows'], member)
     context['track'] = track_for(context['weekend'])
+    if member.manager and not season.archived:
+        entries = SessionEntry.objects.filter(session__weekend=context['weekend'])
+        context['display_drivers'] = Driver.objects.filter(
+            pk__in=entries.values('driver_id'),
+        ).order_by('short_name', 'name')
+        context['display_teams'] = Team.objects.filter(
+            pk__in=entries.values('team_id'),
+        ).order_by('name')
     return render(request, 'game/weekend.html', context, status=status)
 
 
-@league_required
+@league_required(allow_missing_season=True)
 @require_safe
 def weekend(request, member, season, weekend_id=None):
     return render_weekend(request, member, season, weekend_id)
 
 
 # Operazioni del gestore sulla singola sessione, inviate al percorso del risultato.
-SESSION_OPERATIONS = {'annulla', 'ripristina', 'sostituisci', 'annulla-sostituzione'}
+SESSION_OPERATIONS = {
+    'annulla', 'ripristina', 'sostituisci', 'annulla-sostituzione',
+    'correggi-cognome', 'correggi-colore',
+}
+
+
+def correct_display(session, action, data):
+    """Corregge soltanto l'anagrafica già associata a questo GP."""
+    entries = SessionEntry.objects.filter(session__weekend_id=session.weekend_id)
+    if action == 'correggi-cognome':
+        model, related, field = Driver, 'driver_id', 'short_name'
+    else:
+        model, related, field = Team, 'team_id', 'color'
+    target = data.get('target', '')
+    if not target.isascii() or not target.isdecimal() or len(target) > 19:
+        raise ValidationError('Scegli una voce dall’elenco.')
+    obj = get_object_or_404(model.objects.filter(pk__in=entries.values(related)), pk=target)
+    value = data.get(field, '').strip()
+    if not value:
+        raise ValidationError('Inserisci il nuovo valore.')
+    setattr(obj, field, model._meta.get_field(field).clean(value, obj))
+    obj.save(update_fields=[field])
 
 
 @league_required
@@ -316,6 +388,9 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
             else:
                 services.undo_replacement(member, entry)
                 success = f'{entry.driver.name} di nuovo in gara. Partecipanti aggiornati.'
+        elif action in ('correggi-cognome', 'correggi-colore'):
+            correct_display(session, action, request.POST)
+            success = 'Anagrafica aggiornata.'
         else:
             services.publish(member, session, request.POST)
             success = 'Risultato pubblicato. Punteggi aggiornati.'
@@ -333,11 +408,6 @@ def render_report(request, member, season, template):
     from .analytics import report
 
     seasons = list(Season.objects.order_by('-year'))
-    selected = request.GET.get('stagione')
-    if selected is not None:
-        season = next((item for item in seasons if str(item.year) == selected), None)
-        if season is None:
-            raise Http404
     context = {'member': member, 'season': season, 'seasons': seasons}
     # ?versus=<pk>: confronto di precisione, validato in analytics.report.
     context.update(report(member, season, versus=request.GET.get('versus')))
