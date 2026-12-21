@@ -6,6 +6,7 @@ from game.circuits import track_for
 from game.models import Weekend
 
 urlpatterns = [
+    path('lingua/', views.change_language, name='set_language'),
     path('login/', LoginView.as_view(
         template_name='game/login.html', authentication_form=views.LeagueLoginForm,
         extra_context={'track': track_for(Weekend(circuit='Monza'))},

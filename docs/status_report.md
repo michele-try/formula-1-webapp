@@ -1,5 +1,23 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 21 dicembre 2026 · Ultime attività MVP
+
+Il proprietario ha richiesto la scelta della lingua (italiano predefinito e inglese), il collaudo del link di accesso Cloudflare dal PC e istruzioni di hosting nel README. Per la prova ogni giocatore ha un nome utente fisso e può cambiare la password. L'identità interna Django e l'iscrizione continuano a collegare pronostici, punti e storico; non è necessario cambiare lo schema. Il recupero d'accesso avviene mediante una nuova password generata dal comando amministrativo `giocatori reimposta`, poiché nel database le password sono hash unidirezionali.
+
+Il link condiviso è l'URL temporaneo del tunnel, con autenticazione personale. Il successivo indirizzo stabile e l'hosting sempre disponibile saranno discussi dopo l'MVP. Per il collaudo pubblico il Lead usa un database sintetico isolato, così i dati del gruppo rimangono riservati durante le prove.
+
+Incarichi effettivi: frontend e UX (`gpt-6.3-astra`, high) per interfaccia e cataloghi, backend (`gpt-6.3-astra`, high) per account e tunnel, QA (`gpt-6.2-sol`, medium) per regressioni e revisione indipendente. Il Lead integra, collauda e aggiorna la documentazione.
+
+La lingua è selezionata dalle bandiere nel login e nella navigazione, conservata in un cookie del browser e applicata ai testi dell’interfaccia, ai messaggi di validazione, alle statistiche e ai controlli dei grafici. La preferenza rimane dopo logout e login sullo stesso indirizzo. Catalogo Django inglese in `locale/en/LC_MESSAGES/`, con `.mo` incluso. L'account mostra il nome utente in sola lettura. Il tentativo di rinomina via POST viene respinto. Il cambio password richiede la precedente e aggiorna la sessione corrente; il reset amministrativo invalida le sessioni vecchie. Le credenziali iniziali si comunicano individualmente.
+
+Il tunnel attende conferma della connessione Cloudflare e risposta Gunicorn. Se il DNS locale non risolve entro dieci secondi, mostra un link da verificare. Gestisce HTTP 429 durante la creazione e arresta i processi in caso di errore. Il login via tunnel limita gli invii a 12 per IP in 60 secondi, con contatore SQLite temporaneo condiviso fra worker e identificatore IP sotto forma di HMAC. Il README documenta avvio, link, iscritti, reset, DNS, fermata e hosting futuro.
+
+**Verifiche del Lead:** `manage.py check` superato, `makemigrations --check --dry-run` senza modifiche, suite seriale di 236 test superata con database isolato, successiva verifica mirata di 43 test account/tunnel/i18n su configurazione finale superata. La prima esecuzione integrata è servita a individuare regressioni di template durante il lavoro, corrette dagli specialisti. La prova parallela ha avuto un errore intermittente di Versus, mentre il caso singolo e l'intera suite seriale sono verdi. Il collaudo HTTPS reale dal PC è riuscito con database sintetico dopo la propagazione DNS: pagina italiana, passaggio all'inglese con CSRF, login, account e file CSS. Nei tentativi iniziali Cloudflare ha risposto NXDOMAIN e HTTP 429; lo script ora segnala questi casi. Il tunnel è stato arrestato e i dati sintetici eliminati. Il database reale ha mantenuto dimensione e data di modifica.
+
+**Revisioni indipendenti:** QA ha verificato quattro regressioni nuove, 35 test di account e tunnel, Chromium per l'account a 375 e 1340 px e il lancio/fermata con Cloudflared simulato. Backend ha verificato 43 test mirati, quattro processi concorrenti sul limitatore (12 richieste accettate su 40) e la gestione del DNS negativo. Frontend ha verificato i flussi bilingui con Chromium a 375 e 1340 px, incluso login, pronostici, grafici, classifica, account e ritorno all'italiano, senza overflow orizzontale o errori JS.
+
+**Aperto:** prova dell'amico su un telefono fisico, con account reale. Il proprietario può avviare il gruppo seguendo il README. Hosting stabile e PostgreSQL rimangono da discutere dopo l'MVP. Nessun server pubblico lasciato attivo.
+
 ## 20 dicembre 2026 · Navigazione multistagione e account personale
 
 Il proprietario ha richiesto la scomparsa di Ada dai pronostici della lega, la posizione persistente dello slider dei GP, il selettore 2026/2027 e la gestione delle proprie credenziali. Il Lead ha avviato architettura e database per l'importazione, frontend e UX per navigazione e pronostici, backend per la pagina account e QA per la revisione indipendente.

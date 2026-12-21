@@ -29,9 +29,9 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.get_by_role('link', name=f'Profilo personale di {name}').click()
                     page.wait_for_load_state('load')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
-                    page.get_by_label('Nuovo nome utente').fill(f'nuovo{width}')
-                    page.get_by_role('button', name='Salva nome utente').click()
-                    self.assertIn('Nome utente aggiornato', page.locator('.notice').inner_text())
+                    self.assertIn(name, page.locator('main').inner_text())
+                    self.assertEqual(page.locator('input[name="username"]:not([readonly]):not([disabled])').count(), 0)
+                    self.assertEqual(page.get_by_role('button', name='Salva nome utente').count(), 0)
                     page.locator('#id_old_password').fill('Password-test-2027')
                     page.locator('#id_new_password1').fill('Nuova-Password-27!')
                     page.locator('#id_new_password2').fill('Nuova-Password-27!')
@@ -41,7 +41,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
             browser.close()
         for width, user in users.items():
             user.refresh_from_db()
-            self.assertEqual(user.username, f'nuovo{width}')
+            self.assertEqual(user.username, f'giocatore{width}')
             self.assertTrue(user.check_password('Nuova-Password-27!'))
 
     def test_calendar_scroll_stays_on_screen_after_navigation(self):

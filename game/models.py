@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models as m
+from django.utils.translation import gettext_lazy
 
 # Particelle che fanno parte del cognome ("de Vries", "van der Garde", "di Grassi").
 SURNAME_PARTICLES = frozenset({
@@ -8,7 +9,7 @@ SURNAME_PARTICLES = frozenset({
     'van', 'von', 'le', 'la',
 })
 DEFAULT_TEAM_COLOR = '#888888'
-hex_color = RegexValidator(r'^#[0-9A-Fa-f]{6}$', 'Usa un colore esadecimale nel formato #RRGGBB.')
+hex_color = RegexValidator(r'^#[0-9A-Fa-f]{6}$', gettext_lazy('Usa un colore esadecimale nel formato #RRGGBB.'))
 
 
 def surname_from(full_name, fallback):

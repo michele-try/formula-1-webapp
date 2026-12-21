@@ -1,5 +1,9 @@
 # Stato corrente
 
+## 21 dicembre 2026 · Completamento MVP
+
+Consegnati italiano/inglese con bandiere, nome utente fisso, cambio password e recupero amministrativo, tunnel rapido con verifica connessione e DNS e istruzioni nel README. Il Lead ha integrato frontend, backend e QA reali in parallelo. Verifiche: Django check, nessuna migrazione da creare, 236 test seriali e 43 test mirati successivi superati, collaudi Chromium a 375/1340 px e collaudo HTTPS pubblico riuscito dopo propagazione DNS su database sintetico. Tunnel fermato, database reale intatto. Prossimo passo: prova con gli amici da un telefono fisico e poi decisione sull’hosting stabile. Modelli assegnati, motivazioni ed evidenze nel [rapporto di stato](docs/status_report.md) e nel [report del traguardo](reports/2026-12-21-mvp-lingua-accesso.md).
+
 ## 20 dicembre 2026 · Ripresa in Claude Code
 
 Il Lead ha ripreso il progetto in Claude Code. La conversazione condivisa su ChatGPT non è leggibile da client automatico; la ripresa usa i documenti del repository. Sono stati aggiunti i ruoli Claude in `.claude/agents/`, che rimandano alle schede `.agents/`. Le prove rieseguite sono `check` e 19 test superati, con server demo attivo. Non sono stati avviati specialisti in questa sessione. Dettagli nel [report](reports/2026-12-20-ripresa-claude-code.md).

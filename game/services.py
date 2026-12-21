@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import F, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from .models import (
     Driver, Membership, Pick, Prediction, ResultVersion, Revision, Session, SessionEntry,
@@ -14,7 +15,6 @@ from .models import (
 
 POINTS = {'pole': 5, 'P1': 2, 'P2': 3, 'P3': 4}
 SLOTS = {'pole': ('pole',), 'race': ('P1', 'P2', 'P3')}
-SESSION_NAMES = {'pole': 'Pole', 'race': 'Gara'}
 
 
 def counted_revisions():
@@ -46,7 +46,7 @@ def counted_revisions():
 def lock_weekend(member, weekend_id, *, manager=False):
     weekend = Weekend.objects.select_for_update().get(pk=weekend_id)
     if weekend.season.archived:
-        raise ValidationError('La stagione è archiviata.')
+        raise ValidationError(gettext('La stagione è archiviata.'))
     active = Membership.objects.select_for_update().filter(
         pk=member.pk, user_id=member.user_id, league_id=member.league_id,
         active=True, user__is_active=True, historical_only=False,
@@ -61,12 +61,12 @@ def lock_weekend(member, weekend_id, *, manager=False):
 def lock_window(member, window, *, manager=False):
     weekend_id = window.session_set.values_list('weekend_id', flat=True).first()
     if weekend_id is None:
-        raise ValidationError('Finestra di voto non valida.')
+        raise ValidationError(gettext('Finestra di voto non valida.'))
     lock_weekend(member, weekend_id, manager=manager)
     window = VotingWindow.objects.select_for_update().get(pk=window.pk)
     sessions = list(window.session_set.select_for_update())
     if not sessions or any(s.weekend_id != weekend_id for s in sessions):
-        raise ValidationError('Finestra di voto non valida.')
+        raise ValidationError(gettext('Finestra di voto non valida.'))
     return window, sessions
 
 
@@ -76,21 +76,21 @@ def validate_choices(session, data, *, allow_partial=False):
     choices = {}
     for slot in slots:
         if hasattr(data, 'getlist') and len(data.getlist(slot)) > 1:
-            raise ValidationError('Indica un solo pilota per posizione.')
+            raise ValidationError(gettext('Indica un solo pilota per posizione.'))
         value = data.get(slot)
         if value not in (None, ''):
             if str(value) not in entries:
-                raise ValidationError('Scegli un pilota iscritto a questa sessione.')
+                raise ValidationError(gettext('Scegli un pilota iscritto a questa sessione.'))
             if not entries[str(value)].active:
                 # Un pilota sostituito o ritirato non è selezionabile per nuovi invii.
                 raise ValidationError(
-                    f'{entries[str(value)].driver.name} non partecipa più a questa sessione.'
+                    gettext('%(driver)s non partecipa più a questa sessione.') % {'driver': entries[str(value)].driver.name}
                 )
             choices[slot] = entries[str(value)]
     if len(set(choices.values())) != len(choices):
-        raise ValidationError('Scegli piloti diversi per le posizioni del podio.')
+        raise ValidationError(gettext('Scegli piloti diversi per le posizioni del podio.'))
     if not choices or (len(choices) < len(slots) and not allow_partial):
-        raise ValidationError('Completa le posizioni richieste.')
+        raise ValidationError(gettext('Completa le posizioni richieste.'))
     return choices
 
 
@@ -103,19 +103,22 @@ def vote(member, window, data):
     # l'invio congiunto resta valido per la sola sessione non annullata.
     for session in [s for s in sessions if s.cancelled]:
         if any(data.get(slot) not in (None, '') for slot in SLOTS[session.kind]):
-            raise ValidationError(f'{SESSION_NAMES[session.kind]} annullata: voto non accettato. '
-                                  'Nessuna modifica salvata.')
+            label = gettext('Pole') if session.kind == 'pole' else gettext('Gara')
+            raise ValidationError(
+                gettext('%(session)s annullata: voto non accettato. Nessuna modifica salvata.')
+                % {'session': label}
+            )
     sessions = [s for s in sessions if not s.cancelled]
     if not sessions:
-        raise ValidationError('Sessione annullata: il voto è chiuso. Nessuna modifica salvata.')
+        raise ValidationError(gettext('Sessione annullata: il voto è chiuso. Nessuna modifica salvata.'))
     for session in sessions:
         picks = validate_choices(session, data, allow_partial=True)
         if len(picks) < len(SLOTS[session.kind]) and data.get('confirm') != 'yes':
-            raise ValidationError('Podio incompleto. Conferma per salvare le posizioni vuote.')
+            raise ValidationError(gettext('Podio incompleto. Conferma per salvare le posizioni vuote.'))
         choices[session] = picks
     now = timezone.now()
     if window.opens_at is None or not window.opens_at <= now < window.deadline:
-        raise ValidationError('Votazione non aperta. Nessuna modifica salvata.')
+        raise ValidationError(gettext('Votazione non aperta. Nessuna modifica salvata.'))
     for session, picks in choices.items():
         prediction, _ = Prediction.objects.get_or_create(member=member, session=session)
         prediction.revisions.filter(current=True).update(current=False)
@@ -133,7 +136,7 @@ def close_window(member, window):
     window, _ = lock_window(member, window, manager=True)
     now = timezone.now()
     if window.opens_at is None or not window.opens_at <= now < window.deadline:
-        raise ValidationError('La finestra non è aperta.')
+        raise ValidationError(gettext('La finestra non è aperta.'))
     window.closed_at = now
     window.save(update_fields=['closed_at'])
 
@@ -143,9 +146,9 @@ def publish(member, session, data):
     weekend = lock_weekend(member, session.weekend_id, manager=True)
     session = weekend.sessions.select_for_update().select_related('window').get(pk=session.pk)
     if session.window.deadline is None or timezone.now() < session.window.deadline:
-        raise ValidationError('Chiudi la votazione prima di pubblicare il risultato.')
+        raise ValidationError(gettext('Chiudi la votazione prima di pubblicare il risultato.'))
     if session.cancelled:
-        raise ValidationError('Sessione annullata. Ripristinala prima di pubblicare il risultato.')
+        raise ValidationError(gettext('Sessione annullata. Ripristinala prima di pubblicare il risultato.'))
     choices = validate_choices(session, data)
     current = ResultVersion.objects.filter(session=session, official=True).first()
     if current:
@@ -198,10 +201,10 @@ def replace_entry(member, entry, data):
     if data.get('driver'):
         driver = Driver.objects.filter(pk=data['driver']).first() if str(data['driver']).isdigit() else None
         if driver is None:
-            raise ValidationError('Pilota sostituto non valido.')
+            raise ValidationError(gettext('Pilota sostituto non valido.'))
     elif code or name:
         if not (len(code) == 3 and code.isalpha() and name):
-            raise ValidationError('Per un nuovo pilota indica una sigla di tre lettere e il nome.')
+            raise ValidationError(gettext('Per un nuovo pilota indica una sigla di tre lettere e il nome.'))
     if not entry.active:
         # Ripetere la stessa registrazione non cambia nulla.
         substitute = getattr(entry, 'substitute', None)
@@ -209,15 +212,15 @@ def replace_entry(member, entry, data):
             return
         if substitute and (substitute.driver == driver or (code and substitute.driver.code == code)):
             return
-        raise ValidationError(f'{entry.driver.name} non partecipa già a questa sessione.')
+        raise ValidationError(gettext('%(driver)s non partecipa già a questa sessione.') % {'driver': entry.driver.name})
     if code and Driver.objects.filter(code=code).exists():
-        raise ValidationError('Sigla già usata: scegli il pilota dall’elenco.')
+        raise ValidationError(gettext('Sigla già usata: scegli il pilota dall’elenco.'))
     if session.cancelled:
-        raise ValidationError('Sessione annullata.')
+        raise ValidationError(gettext('Sessione annullata.'))
     if SessionResult.objects.filter(version__session=session, version__official=True, entry=entry).exists():
-        raise ValidationError('Il pilota è nel risultato ufficiale. Rettifica prima il risultato.')
+        raise ValidationError(gettext('Il pilota è nel risultato ufficiale. Rettifica prima il risultato.'))
     if driver and session.entries.filter(driver=driver).exists():
-        raise ValidationError(f'{driver.name} è già iscritto a questa sessione.')
+        raise ValidationError(gettext('%(driver)s è già iscritto a questa sessione.') % {'driver': driver.name})
     if driver is None and code:
         driver = Driver.objects.create(code=code, name=name)
     entry.status = SessionEntry.REPLACED if driver else SessionEntry.WITHDRAWN
@@ -246,28 +249,31 @@ def undo_replacement(member, entry):
     ).first()
     if entry.active:
         if substitute is None and entry.replaces_id is not None:
-            raise ValidationError('Scegli il pilota sostituito, non il sostituto.')
+            raise ValidationError(gettext('Scegli il pilota sostituito, non il sostituto.'))
         return
     if ResultVersion.objects.filter(session=session, official=True).exists():
         raise ValidationError(
-            'Risultato ufficiale già pubblicato: la sostituzione non si può più annullare.'
+            gettext('Risultato ufficiale già pubblicato: la sostituzione non si può più annullare.')
         )
     if substitute is not None:
         name = substitute.driver.name
         if Pick.objects.filter(entry=substitute).exists():
             raise ValidationError(
-                f'{name} ha già ricevuto voti: la sostituzione non si può annullare. '
-                'Nessuna modifica salvata.'
+                gettext('%(driver)s ha già ricevuto voti: la sostituzione non si può annullare. '
+                        'Nessuna modifica salvata.') % {'driver': name}
             )
         if SessionEntry.objects.filter(replaces=substitute).exists():
-            raise ValidationError(f'Annulla prima la sostituzione di {name}.')
+            raise ValidationError(gettext('Annulla prima la sostituzione di %(driver)s.') % {'driver': name})
         if SessionResult.objects.filter(entry=substitute).exists():
-            raise ValidationError(f'{name} compare in un risultato precedente: sostituzione non annullabile.')
+            raise ValidationError(
+                gettext('%(driver)s compare in un risultato precedente: sostituzione non annullabile.')
+                % {'driver': name}
+            )
         substitute.delete()
     if entry.number is not None and session.entries.filter(
         status=SessionEntry.ACTIVE, number=entry.number,
     ).exists():
-        raise ValidationError(f'Il numero {entry.number} è già usato da un altro partecipante.')
+        raise ValidationError(gettext('Il numero %(number)s è già usato da un altro partecipante.') % {'number': entry.number})
     entry.status = SessionEntry.ACTIVE
     entry.save(update_fields=['status'])
     recalculate(weekend)

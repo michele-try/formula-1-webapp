@@ -23,6 +23,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -64,6 +65,45 @@ def tunnel_host(log_text):
     return None
 
 
+def wait_for_tunnel(tunnel, log_path, pidfile, timeout):
+    """L'URL può comparire prima che Cloudflare registri la connessione."""
+    deadline = time.monotonic() + timeout
+    while True:
+        log = log_path.read_text(errors='replace')
+        if re.search(r'Too Many Requests|(?:HTTP[\d/.]*|status(?: code)?)\D{0,6}429\b', log, re.I):
+            raise RuntimeError('Cloudflare ha limitato le richieste (HTTP 429). '
+                               'Attendi prima di riaprire il tunnel.')
+        if tunnel.poll() is not None:
+            raise RuntimeError(f'cloudflared si è fermato prima della connessione.\n{log[-1500:]}')
+        host = tunnel_host(log)
+        # cloudflared crea --pidfile dopo la prima connessione riuscita.
+        if host and (pidfile.exists() or 'Registered tunnel connection' in log):
+            return host
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'Cloudflare non ha confermato il tunnel entro {timeout} secondi. '
+                               'Controlla la rete o aumenta --attesa.')
+        time.sleep(0.5)
+
+
+def dns_ready(host, timeout=10):
+    """Controllo indicativo. Il resolver locale può bloccarsi o avere una cache negativa."""
+    ready = threading.Event()
+    deadline = time.monotonic() + timeout
+
+    def resolve():
+        while time.monotonic() < deadline:
+            try:
+                socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            except OSError:
+                time.sleep(1)
+            else:
+                ready.set()
+                return
+
+    threading.Thread(target=resolve, daemon=True).start()
+    return ready.wait(timeout)
+
+
 def find_cloudflared(option):
     if option:
         path = shutil.which(option) or (option if Path(option).is_file() else None)
@@ -94,7 +134,7 @@ def parse_args(argv=None):
              'bloccato (predefinito: %(default)s).')
     parser.add_argument(
         '--attesa', type=int, default=60, metavar='SECONDI',
-        help="Secondi massimi di attesa dell'indirizzo del tunnel (predefinito: %(default)s).")
+        help="Secondi massimi per l'indirizzo e la connessione del tunnel (predefinito: %(default)s).")
     return parser.parse_args(argv)
 
 
@@ -110,13 +150,13 @@ def prepare_database(db):
     from django.db import connections
 
     from game.management.commands.giocatori import demo_database_reason
-    from game.models import Membership
+    from game.views import active_members
 
     reason = demo_database_reason()
     if reason:
         raise SystemExit(f'Database rifiutato: {reason}.')
     call_command('migrate', interactive=False, verbosity=0)
-    members = Membership.objects.filter(active=True, user__is_active=True).count()
+    members = active_members().count()
     connections.close_all()
     return members
 
@@ -132,9 +172,10 @@ def server_command(fd, workers):
     ]
 
 
-def server_env(host, db):
+def server_env(host, db, workdir):
     env = dict(os.environ)
-    env.update(DJANGO_SETTINGS_MODULE=SETTINGS, F1_TUNNEL_HOST=host, F1_GRUPPO_DB=str(db))
+    env.update(DJANGO_SETTINGS_MODULE=SETTINGS, F1_TUNNEL_HOST=host, F1_GRUPPO_DB=str(db),
+               F1_TUNNEL_STATE_DIR=str(workdir))
     return env
 
 
@@ -192,6 +233,7 @@ def run(args, db, cloudflared):
         listener.listen(64)
         port = listener.getsockname()[1]
         log_path = workdir / 'cloudflared.log'
+        pidfile = workdir / 'cloudflared.pid'
         log = cleanup.enter_context(log_path.open('w'))
         children = []
         cleanup.callback(stop_all, children)
@@ -201,32 +243,35 @@ def run(args, db, cloudflared):
         # i figli nell'ordine giusto (prima il tunnel, poi il server).
         tunnel = subprocess.Popen(
             [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
-             '--url', f'http://127.0.0.1:{port}'],
+             '--pidfile', str(pidfile), '--url', f'http://127.0.0.1:{port}'],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
         )
         children.append(tunnel)
-        deadline = time.monotonic() + args.attesa
-        host = None
-        while time.monotonic() < deadline:
-            host = tunnel_host(log_path.read_text(errors='replace'))
-            if host or tunnel.poll() is not None:
-                break
-            time.sleep(0.5)
-        if not host:
-            stop_process(tunnel)
-            tail = log_path.read_text(errors='replace')[-1500:]
-            return fail(f'Tunnel non disponibile. Ultime righe di cloudflared:\n{tail}')
+        try:
+            host = wait_for_tunnel(tunnel, log_path, pidfile, args.attesa)
+        except RuntimeError as error:
+            return fail(str(error))
 
         server = subprocess.Popen(
             server_command(listener.fileno(), args.workers), pass_fds=(listener.fileno(),),
-            env=server_env(host, db), cwd=PROJECT, start_new_session=True,
+            env=server_env(host, db, workdir), cwd=PROJECT, start_new_session=True,
         )
         children.append(server)
         listener.close()
         if not server_ready(port, host, server):
             return fail('Il server non risponde: vedi i messaggi di gunicorn qui sopra.')
 
-        print(f'\nIndirizzo da mandare agli amici: https://{host}/', flush=True)
+        resolved = dns_ready(host)
+        if tunnel.poll() is not None or server.poll() is not None:
+            return fail('Tunnel o server interrotto durante la verifica del collegamento.')
+        if resolved:
+            print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
+        else:
+            print('\nAttenzione: il DNS di questo PC non trova ancora il sito. '
+                  'Il tunnel resta acceso. Prova il link da rete mobile prima di condividerlo.',
+                  flush=True)
+            print(f'Link da verificare: https://{host}/', flush=True)
+        print('Comunica le credenziali a ciascun amico in privato, separatamente.', flush=True)
         print(f'Database del gruppo: {db}', flush=True)
         print("L'indirizzo cambia a ogni avvio. Ctrl+C per fermare tunnel e server.\n",
               flush=True)

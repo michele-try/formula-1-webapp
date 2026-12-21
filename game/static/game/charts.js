@@ -16,7 +16,7 @@
     const showAll = document.createElement("button");
     showAll.type = "button";
     showAll.className = "key-all";
-    showAll.textContent = "Mostra tutti";
+    showAll.textContent = legend.dataset.showAll;
 
     function apply(button) {
       const visible = button.getAttribute("aria-pressed") === "true";

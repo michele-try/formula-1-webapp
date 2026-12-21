@@ -36,6 +36,7 @@
       section.replaceWith(fresh);
       enhance(fresh);
       history.replaceState(null, "", url.pathname + url.search + "#precisione");
+      document.querySelector(".language-switch [name=next]").value = location.pathname + location.search + location.hash;
       const again = fresh.querySelector("#versus-select");
       if (again) again.focus();
     } catch (error) {

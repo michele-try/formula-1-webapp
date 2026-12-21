@@ -24,7 +24,7 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings import *  # noqa: F401,F403
-from config.settings import BASE_DIR
+from config.settings import BASE_DIR, MIDDLEWARE
 
 DEFAULT_GROUP_DB = BASE_DIR / 'gruppo.sqlite3'
 _HOSTNAME = re.compile(r'^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
@@ -64,6 +64,13 @@ def group_db_path(value=None):
 TUNNEL_HOST = tunnel_host(os.environ['F1_TUNNEL_HOST']) if os.environ.get('F1_TUNNEL_HOST') else None
 GROUP_DB = group_db_path(os.environ.get('F1_GRUPPO_DB'))
 
+# run_tunnel crea una cartella temporanea privata condivisa dai worker.
+# Per un avvio manuale i contatori restano separati dalla partita.
+TUNNEL_LOGIN_DB = Path(os.environ.get('F1_TUNNEL_STATE_DIR') or GROUP_DB.parent) / (
+    f'.{GROUP_DB.name}.login.sqlite3'
+)
+MIDDLEWARE = [*MIDDLEWARE, 'game.tunnel_login.TunnelLoginLimit']
+
 DEBUG = False
 ALLOWED_HOSTS = [TUNNEL_HOST] if TUNNEL_HOST else []
 CSRF_TRUSTED_ORIGINS = [f'https://{TUNNEL_HOST}'] if TUNNEL_HOST else []
@@ -81,6 +88,7 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+LANGUAGE_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 # L'host cambia a ogni avvio: HSTS vale solo per quel sottodominio casuale.
 SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30

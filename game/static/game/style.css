@@ -65,7 +65,7 @@ thead th { font-size: .76rem; letter-spacing: .08em; color: var(--muted); text-t
 /* Navigation */
 .masthead { background: white; border-bottom: 1px solid var(--line) }
 .mast-inner, .brand, .tabs, .account { display: flex; align-items: center }
-.mast-inner { min-height: 74px; gap: 5vw }
+.mast-inner { min-height: 74px; gap: clamp(12px, 2.5vw, 36px); flex-wrap: wrap }
 .brand { font-size: 1.52rem; letter-spacing: -.045em; font-weight: 900; font-style: italic; gap: 8px }
 .brand svg { color: var(--accent) }
 .tabs { align-self: stretch; gap: 34px }
@@ -413,9 +413,27 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
 
 @media (max-width: 980px) {
   .voting, .joint { grid-template-columns: minmax(0,1fr) }
-  .mast-inner { gap: 4vw }
+  .mast-inner { gap: 1.6vw }
   .tabs { gap: 3vw }
   .race-banner { min-height: 184px }
+}
+.language-switch { margin-left: auto; display: flex; gap: 2px }
+.account + .language-switch { margin-left: 6px }
+.language-switch button { display: grid; place-items: center; width: 42px; height: 44px; padding: 0; background: transparent }
+.language-switch button:hover { background: var(--paper) }
+.language-switch button[aria-pressed=true] { box-shadow: inset 0 -3px var(--accent) }
+.language-switch svg { width: 27px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px #17191f26 }
+@media (max-width: 900px) {
+  .mast-inner { gap: 0; padding-top: 6px }
+  .tabs { order: 2; width: 100%; height: 48px; justify-content: space-around }
+}
+@media (max-width: 420px) {
+  .mast-inner .brand { font-size: 1rem; gap: 4px }
+  .mast-inner .brand svg { width: 26px }
+  .language-switch button { width: 36px }
+}
+@media (max-width: 355px) {
+  .mast-inner .brand svg { display: none }
 }
 @media (max-width: 760px) {
   :root { --gap: 16px }

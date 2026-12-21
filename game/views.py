@@ -1,5 +1,6 @@
 from functools import partial, wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
@@ -8,15 +9,33 @@ from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
+from django.views.i18n import set_language
 
 from . import services
-from .circuits import track_for
+from .circuits import flag_svg, track_for
 from .models import (
     Driver, League, Membership, ResultVersion, Revision, Season, Session, SessionEntry, SessionResult, Team,
     Weekend,
 )
+
+
+def language_switch(request):
+    countries = {'it': 'it', 'en': 'gb'}
+    return {
+        'language_flags': [
+            (code, label, flag_svg(countries[code])) for code, label in settings.LANGUAGES
+        ],
+    }
+
+
+@require_POST
+def change_language(request):
+    if request.POST.get('language') not in dict(settings.LANGUAGES):
+        raise Http404
+    return set_language(request)
 
 
 def active_members():
@@ -171,13 +190,13 @@ def voting_windows(member, weekend, pending_window=None, data=None):
         for pick in personal.values():
             if not pick.active:
                 substitute = getattr(pick, 'substitute', None)
-                text = f'{pick.driver.short_name} non partecipa più a questa sessione'
+                text = gettext('%(driver)s non partecipa più a questa sessione') % {'driver': pick.driver.short_name}
                 if substitute:
-                    text += f' (sostituito da {substitute.driver.short_name})'
+                    text += gettext(' (sostituito da %(driver)s)') % {'driver': substitute.driver.short_name}
                 if group['is_open'] and not session.cancelled:
-                    text += '. Il tuo voto resta su di lui e non vale punti: aggiornalo se vuoi.'
+                    text += gettext('. Il tuo voto resta su di lui e non vale punti: aggiornalo se vuoi.')
                 else:
-                    text += '. Il voto resta su di lui e non vale punti.'
+                    text += gettext('. Il voto resta su di lui e non vale punti.')
                 warnings.append(text)
 
         fields = []
@@ -213,9 +232,6 @@ def voting_windows(member, weekend, pending_window=None, data=None):
     return list(windows.values())
 
 
-SESSION_LABELS = {'pole': ('pole', 'annullata'), 'race': ('podio', 'annullato')}
-
-
 def league_table(windows, member=None):
     """Tabella unica della lega costruita solo da ciò che voting_windows ha già svelato.
 
@@ -230,7 +246,10 @@ def league_table(windows, member=None):
     segments, rows, states = [], {}, []
     for group, item in items:
         kind = item['session'].kind
-        label, void = SESSION_LABELS[kind]
+        if kind == 'pole':
+            void, pending, missing = gettext('pole annullata'), gettext('pole in attesa'), gettext('pole assente')
+        else:
+            void, pending, missing = gettext('podio annullato'), gettext('podio in attesa'), gettext('podio assente')
         segment = {
             'kind': kind, 'slots': [f['slot'] for f in item['fields']],
             'revealed': group['is_closed'], 'deadline': group['window'].deadline,
@@ -241,22 +260,22 @@ def league_table(windows, member=None):
         if not group['is_closed']:
             continue
         if item['cancelled']:
-            states.append(f'{label} {void}')
+            states.append(void)
         elif not item['published']:
-            states.append(f'{label} in attesa')
+            states.append(pending)
         for player in item['revealed']:
             row = rows.setdefault(player['member_id'], {
                 'name': player['name'], 'scores': [], 'notes': [], 'cells': {},
             })
             row['cells'][len(segments) - 1] = player['picks']
             if item['cancelled']:
-                row['notes'].append(('Annullata', f'{label} {void}', False))
+                row['notes'].append((gettext('Annullata'), void, False))
             elif item['published'] and player['score'] is not None:
                 row['scores'].append(player['score'].points)
             elif item['published'] or not player['submitted']:
-                row['notes'].append(('Assente', f'{label} assente', True))
+                row['notes'].append((gettext('Assente'), missing, True))
             else:
-                row['notes'].append(('In attesa', f'{label} in attesa', False))
+                row['notes'].append((gettext('In attesa'), pending, False))
     own = rows.pop(member.pk, None) if member else None
     ordered = ([own] if own else []) + list(rows.values())
     for row in ordered:
@@ -272,6 +291,7 @@ def league_table(windows, member=None):
             row['note'] = ' · '.join(long for _, long, _ in row['notes'])
         else:
             row['note'] = ' · '.join(long for _, long, personal in row['notes'] if personal)
+        row['void'] = row['note'] == gettext('Annullata')
         row['segments'] = []
         for index, segment in enumerate(segments):
             if segment['revealed']:
@@ -333,11 +353,11 @@ def correct_display(session, action, data):
         model, related, field = Team, 'team_id', 'color'
     target = data.get('target', '')
     if not target.isascii() or not target.isdecimal() or len(target) > 19:
-        raise ValidationError('Scegli una voce dall’elenco.')
+        raise ValidationError(gettext('Scegli una voce dall’elenco.'))
     obj = get_object_or_404(model.objects.filter(pk__in=entries.values(related)), pk=target)
     value = data.get(field, '').strip()
     if not value:
-        raise ValidationError('Inserisci il nuovo valore.')
+        raise ValidationError(gettext('Inserisci il nuovo valore.'))
     setattr(obj, field, model._meta.get_field(field).clean(value, obj))
     obj.save(update_fields=[field])
 
@@ -363,37 +383,37 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
     try:
         if action == 'vote':
             services.vote(member, session.window, request.POST)
-            success = 'Pronostico salvato.'
+            success = gettext('Pronostico salvato.')
         elif action == 'close':
             services.close_window(member, session.window)
-            success = 'Votazione chiusa.'
+            success = gettext('Votazione chiusa.')
         elif action in ('annulla', 'ripristina'):
             services.cancel_session(member, session, cancelled=action == 'annulla')
             before_deadline = timezone.now() < session.window.deadline
             if action == 'annulla':
-                success = ('Sessione annullata. Il voto per questa sessione è chiuso.'
-                           if before_deadline else 'Sessione annullata. Punteggi aggiornati.')
+                success = (gettext('Sessione annullata. Il voto per questa sessione è chiuso.')
+                           if before_deadline else gettext('Sessione annullata. Punteggi aggiornati.'))
             else:
-                success = ('Sessione ripristinata: si può di nuovo votare fino alla scadenza.'
+                success = (gettext('Sessione ripristinata: si può di nuovo votare fino alla scadenza.')
                            if before_deadline
-                           else 'Sessione ripristinata. Pubblica il risultato per assegnare i punti.')
+                           else gettext('Sessione ripristinata. Pubblica il risultato per assegnare i punti.'))
         elif action in ('sostituisci', 'annulla-sostituzione'):
             entry_id = request.POST.get('entry', '')
             if not entry_id.isdigit():
-                raise ValidationError('Scegli il pilota che non partecipa.')
+                raise ValidationError(gettext('Scegli il pilota che non partecipa.'))
             entry = get_object_or_404(SessionEntry, pk=entry_id, session=session)
             if action == 'sostituisci':
                 services.replace_entry(member, entry, request.POST)
-                success = 'Partecipanti aggiornati.'
+                success = gettext('Partecipanti aggiornati.')
             else:
                 services.undo_replacement(member, entry)
-                success = f'{entry.driver.name} di nuovo in gara. Partecipanti aggiornati.'
+                success = gettext('%(driver)s di nuovo in gara. Partecipanti aggiornati.') % {'driver': entry.driver.name}
         elif action in ('correggi-cognome', 'correggi-colore'):
             correct_display(session, action, request.POST)
-            success = 'Anagrafica aggiornata.'
+            success = gettext('Anagrafica aggiornata.')
         else:
             services.publish(member, session, request.POST)
-            success = 'Risultato pubblicato. Punteggi aggiornati.'
+            success = gettext('Risultato pubblicato. Punteggi aggiornati.')
     except ValidationError as error:
         messages.error(request, ' '.join(error.messages))
         return render_weekend(

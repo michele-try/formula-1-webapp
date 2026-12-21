@@ -5,7 +5,7 @@
 // un clic sulla colonna già ordinata inverte. A parità vale l'ordine iniziale.
 (function () {
   "use strict";
-  const collator = new Intl.Collator("it", { sensitivity: "base", numeric: true });
+  const collator = new Intl.Collator(document.documentElement.lang, { sensitivity: "base", numeric: true });
 
   function value(row, index, type) {
     const cell = row.cells[index];

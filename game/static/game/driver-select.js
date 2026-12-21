@@ -9,6 +9,7 @@
  */
 (() => {
   "use strict";
+  const requiredMessage = document.currentScript.dataset.required;
 
   let counter = 0;
   let reporting = false;
@@ -231,7 +232,7 @@
     // Il fumetto del browser non può agganciarsi al <select> nascosto: mostriamo il messaggio qui.
     select.addEventListener("invalid", event => {
       event.preventDefault();
-      error.textContent = select.validity.valueMissing ? "Scegli un pilota." : select.validationMessage;
+      error.textContent = select.validity.valueMissing ? requiredMessage : select.validationMessage;
       error.hidden = false;
       box.setAttribute("aria-invalid", "true");
       box.setAttribute("aria-describedby", error.id);

@@ -1,0 +1,929 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Formula 1 tra amici\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Il mio account"
+msgstr "My account"
+
+msgid "F1 tra amici"
+msgstr "F1 with friends"
+
+msgid "Nome utente"
+msgstr "Username"
+
+msgid "Il nome utente è fisso. Usalo per accedere."
+msgstr "Your username is fixed. Use it to sign in."
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Cambia password"
+msgstr "Change password"
+
+msgid "Vai al contenuto"
+msgstr "Skip to content"
+
+msgid "F1 tra amici, home"
+msgstr "F1 with friends, home"
+
+msgid "Principale"
+msgstr "Main"
+
+msgid "Gran Premi"
+msgstr "Grands Prix"
+
+msgid "Classifica"
+msgstr "Standings"
+
+msgid "Statistiche"
+msgstr "Statistics"
+
+msgid "Profilo personale di"
+msgstr "Profile of"
+
+msgid "Esci"
+msgstr "Sign out"
+
+msgid "Lingua"
+msgstr "Language"
+
+msgid "Stagione"
+msgstr "Season"
+
+msgid "Vai"
+msgstr "Go"
+
+msgid "sessioni ufficiali"
+msgstr "official sessions"
+
+msgid "in attesa di risultato"
+msgstr "awaiting results"
+
+msgid "annullata"
+msgstr "cancelled"
+
+msgid "annullate"
+msgstr "cancelled"
+
+msgid ", fuori dalle statistiche"
+msgstr ", excluded from statistics"
+
+msgid "Punti cumulati"
+msgstr "Cumulative points"
+
+msgid "Mostra tutti"
+msgstr "Show all"
+
+msgid "Giocatori nel grafico: premi un nome per nascondere o mostrare la sua linea"
+msgstr "Select a player’s name to hide or show their line"
+
+msgid "Punti progressivi per round, valori nella tabella sottostante"
+msgstr "Cumulative points by round, with values in the table below"
+
+msgid "Via"
+msgstr "Start"
+
+msgid "Valori per round"
+msgstr "Values by round"
+
+msgid "Giocatore"
+msgstr "Player"
+
+msgid "La prima linea apparirà dopo il primo risultato ufficiale."
+msgstr "The first line will appear after the first official result."
+
+msgid "La tua precisione"
+msgstr "Your accuracy"
+
+msgid "Confronta con"
+msgstr "Compare with"
+
+msgid "Nessuno"
+msgstr "Nobody"
+
+msgid "Mostra"
+msgstr "Show"
+
+msgid "Tu"
+msgstr "You"
+
+msgid ", sopra in trasparenza"
+msgstr ", shown as a translucent overlay"
+
+msgid "Le posizioni lasciate vuote contano solo per la partecipazione."
+msgstr "Blank positions only affect participation."
+
+msgid "Nessun pronostico in questa stagione."
+msgstr "No predictions this season."
+
+msgid "Precisione e partecipazione appariranno dal primo voto chiuso."
+msgstr "Accuracy and participation will appear after voting closes for your first prediction."
+
+msgid "centri"
+msgstr "correct"
+
+msgid "Nessun dato"
+msgstr "No data"
+
+msgid "giocate"
+msgstr "played"
+
+msgid "occasioni giocate"
+msgstr "opportunities played"
+
+msgid "Piloti scelti a confronto"
+msgstr "Driver picks compared"
+
+msgid "Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale."
+msgstr "Number of public picks in closed sessions with official results."
+
+msgid "Confronto delle scelte pubbliche per pilota"
+msgstr "Public picks by driver"
+
+msgid "Pilota"
+msgstr "Driver"
+
+msgid "Nessuna scelta con esito ufficiale da confrontare."
+msgstr "No picks with official results to compare."
+
+msgid "Anticipo del voto"
+msgstr "Time before deadline"
+
+msgid "Orario noto per"
+msgstr "Submission time available for"
+
+msgid "invii chiusi. A Monaco pole e podio contano una volta."
+msgstr "closed submissions. At Monaco, pole and podium count as one submission."
+
+msgid "Giocatori nel grafico: premi un nome per nascondere o mostrare il suo profilo"
+msgstr "Select a player’s name to hide or show their profile"
+
+msgid "invii"
+msgstr "submissions"
+
+msgid "Distribuzione degli invii per anticipo, percentuali nella tabella sottostante"
+msgstr "Distribution of submission times before the deadline, with percentages in the table below"
+
+msgid "Percentuali per fascia"
+msgstr "Percentages by time range"
+
+msgid "Conta l’ultimo salvataggio prima della chiusura. Il limite superiore è incluso."
+msgstr "Only the last save before the deadline counts. Each range includes its upper limit."
+
+msgid "Nessun dato."
+msgstr "No data."
+
+msgid "Gli invii chiusi di questa stagione non hanno un orario registrato, quindi l’anticipo non è calcolabile."
+msgstr "No timestamps were recorded for closed submissions this season, so we cannot calculate the time before the deadline."
+
+msgid "Nessun invio con orario disponibile."
+msgstr "No submission times available."
+
+msgid "Piloti più scelti"
+msgstr "Most popular drivers"
+
+msgid "Una scelta per ogni posizione con esito ufficiale."
+msgstr "Each position with an official result counts as one pick."
+
+msgid "Nessuna scelta valutata."
+msgstr "No picks scored yet."
+
+msgid "Punti per pilota"
+msgstr "Points by driver"
+
+msgid "Il bonus podio si divide in tre. Il bonus weekend va al poleman."
+msgstr "The podium bonus is split three ways. The pole sitter gets the weekend bonus."
+
+msgid "Totali"
+msgstr "Totals"
+
+msgid "Per scelta"
+msgstr "Per pick"
+
+msgid "Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte."
+msgstr "Points divided by picks. Drivers are ranked by average, then by number of picks, then by surname. Small samples can skew the average, so check the number of picks too."
+
+msgid "pt per scelta"
+msgstr "pts per pick"
+
+msgid "pt /"
+msgstr "pts /"
+
+msgid "scelta"
+msgstr "pick"
+
+msgid "scelte"
+msgstr "picks"
+
+msgid "Migliori amici"
+msgstr "Best friends"
+
+msgid "Per ogni giocatore il pilota con cui ha guadagnato più punti. A pari punti vale il pilota scelto più volte, poi il cognome in ordine alfabetico."
+msgstr "Each player’s highest-scoring driver. Ties are broken by number of picks, then by surname in alphabetical order."
+
+msgid "Scelte"
+msgstr "Picks"
+
+msgid "Punti"
+msgstr "Points"
+
+msgid "Per ogni giocatore il pilota con più punti per scelta. A pari media vale il pilota scelto più volte, poi il cognome; le righe seguono la media, poi le scelte. Con poche scelte la media cambia molto: guarda anche la colonna Scelte."
+msgstr "Each player’s driver with the most points per pick. Ties are broken by number of picks, then by surname. Players are ranked by average, then by number of picks. Small samples can skew the average, so check the Picks column too."
+
+msgid "Nessuna coppia valutata."
+msgstr "No pairs scored yet."
+
+msgid "I miei piloti: i tuoi punti con ciascun pilota"
+msgstr "My drivers · your points with each driver"
+
+msgid "Accedi"
+msgstr "Sign in"
+
+msgid "Lega privata"
+msgstr "Private league"
+
+msgid "Chi sale<br>sul podio?"
+msgstr "Who’s on<br>the podium?"
+
+msgid "Entra nella lega per fare i tuoi pronostici."
+msgstr "Sign in to make your predictions."
+
+msgid "Accesso non riuscito. Controlla nome utente e password."
+msgstr "Sign-in failed. Check your username and password."
+
+msgid "I miei piloti"
+msgstr "My drivers"
+
+msgid "Punti che hai ottenuto con ciascun pilota nelle sessioni con esito ufficiale. Pagina visibile solo a te."
+msgstr "Points you earned with each driver in sessions with official results. Only you can see this page."
+
+msgid "I tuoi punti per pilota"
+msgstr "Your points by driver"
+
+msgid "Totale"
+msgstr "Total"
+
+msgid "Ogni posizione esatta vale al pilota scelto i suoi punti (pole 5, P1 2, P2 3, P3 4). Il bonus del podio perfetto si divide in parti uguali tra i tre piloti; quello del weekend perfetto va al poleman."
+msgstr "Each correct pick earns the driver points (pole 5, P1 2, P2 3, P3 4). The perfect podium bonus is split evenly between the three drivers. The pole sitter gets the perfect weekend bonus."
+
+msgid "Nessuna scelta con esito ufficiale in questa stagione."
+msgstr "No picks with official results this season."
+
+msgid "Torna alle statistiche"
+msgstr "Back to statistics"
+
+msgid "Nessun GP in calendario"
+msgstr "No Grands Prix scheduled"
+
+msgid "Potrai fare i tuoi pronostici quando saranno disponibili i Gran Premi."
+msgstr "You can make predictions once the Grands Prix are available."
+
+msgid "Classifica della stagione"
+msgstr "Season standings"
+
+msgid "Gara"
+msgstr "Race"
+
+msgid "A parità di punti si condivide la posizione e la medaglia."
+msgstr "Players tied on points share the same position and medal."
+
+msgid "Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine."
+msgstr "Select a column heading to sort. Select it again to reverse the order."
+
+msgid "Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto."
+msgstr "Pole and Race show base points. Bonus includes perfect podium and perfect weekend bonuses."
+
+msgid "Punti per weekend"
+msgstr "Points by weekend"
+
+msgid "Punti a"
+msgstr "Points at"
+
+msgid "Nessun weekend ancora disputato in questa stagione."
+msgstr "No race weekends yet this season."
+
+msgid "Calendario dei Gran Premi"
+msgstr "Grand Prix calendar"
+
+msgid "I tuoi pronostici"
+msgstr "Your predictions"
+
+msgid "Come si gioca"
+msgstr "How to play"
+
+msgid "Puoi cambiare le tue scelte fino alla chiusura. Vale l’ultimo invio accettato."
+msgstr "You can change your picks until voting closes. Only the last accepted submission counts."
+
+msgid "A"
+msgstr "At"
+
+msgid "pole e podio si salvano insieme e si chiudono all’inizio della Q1."
+msgstr "pole and podium are saved together. Voting closes at the start of Q1."
+
+msgid "si vota fino all’inizio della Q1."
+msgstr "voting closes at the start of Q1."
+
+msgid "Il podio è annullato: il pulsante salva solo la pole."
+msgstr "The podium is cancelled. Only pole will be saved."
+
+msgid "La pole è annullata: il pulsante salva solo il podio."
+msgstr "Pole is cancelled. Only the podium will be saved."
+
+msgid "pole e podio si chiudono all’inizio della Q1."
+msgstr "voting for pole and podium closes at the start of Q1."
+
+msgid "Podio"
+msgstr "Podium"
+
+msgid "Annullata"
+msgstr "Cancelled"
+
+msgid "Aperto"
+msgstr "Open"
+
+msgid "Chiuso"
+msgstr "Closed"
+
+msgid "In programma"
+msgstr "Scheduled"
+
+msgid "Voto chiuso · le scelte restano segrete fino al"
+msgstr "Voting closed · picks stay private until"
+
+msgid "Apre il"
+msgstr "Opens"
+
+msgid "Chiude il"
+msgstr "Closes"
+
+msgid "Chiuso il"
+msgstr "Closed on"
+
+msgid "Giro di formazione"
+msgstr "Formation lap"
+
+msgid "Scegli pilota"
+msgstr "Choose a driver"
+
+msgid "(non partecipa)"
+msgstr "(not competing)"
+
+msgid "Sessione annullata · nessun punto assegnato"
+msgstr "Session cancelled · no points awarded"
+
+msgid "Risultato ufficiale"
+msgstr "Official result"
+
+msgid "Risultato in attesa"
+msgstr "Result pending"
+
+msgid "Pronostico assente"
+msgstr "No prediction"
+
+msgid "punti"
+msgstr "points"
+
+msgid "per questa sessione"
+msgstr "for this session"
+
+msgid "Sessione annullata · voto chiuso, nessun punto assegnato"
+msgstr "Session cancelled · voting closed, no points awarded"
+
+msgid "Confermo il podio incompleto. Le posizioni vuote valgono zero punti."
+msgstr "I confirm my incomplete podium. Blank positions score zero points."
+
+msgid "Salvato il"
+msgstr "Saved on"
+
+msgid "Aggiorna"
+msgstr "Update"
+
+msgid "Salva"
+msgstr "Save"
+
+msgid "pole e podio"
+msgstr "pole and podium"
+
+msgid "Pronostici della lega"
+msgstr "League predictions"
+
+msgid "Risultato"
+msgstr "Result"
+
+msgid "Pole segreta"
+msgstr "Pole hidden"
+
+msgid "Podio segreto"
+msgstr "Podium hidden"
+
+msgid "fino al"
+msgstr "until"
+
+msgid "Pole e podio restano segreti"
+msgstr "Pole and podium stay private"
+
+msgid "La pole resta segreta"
+msgstr "Pole stays private"
+
+msgid "Il podio resta segreto"
+msgstr "The podium stays private"
+
+msgid "Gestione GP"
+msgstr "Manage Grand Prix"
+
+msgid "Solo per il gestore: chiusure, risultati, annullamenti, sostituzioni e anagrafica"
+msgstr "Manager only · voting deadlines, results, cancellations, substitutions and driver details"
+
+msgid "Votazioni e risultati"
+msgstr "Voting and results"
+
+msgid "Pole e podio"
+msgstr "Pole and podium"
+
+msgid "votazione aperta"
+msgstr "voting open"
+
+msgid "Confermo la chiusura immediata e la pubblicazione delle scelte di tutti."
+msgstr "I confirm voting will close immediately and all players’ picks will be published."
+
+msgid "Chiudi"
+msgstr "Close"
+
+msgid "in programma"
+msgstr "scheduled"
+
+msgid "qualifica"
+msgstr "qualifying"
+
+msgid "gara"
+msgstr "race"
+
+msgid "Nessun punto per questa sessione e nessun bonus combinato del weekend. Dopo il ripristino il risultato va pubblicato di nuovo."
+msgstr "No points for this session and no combined weekend bonus. Publish the result again after restoring the session."
+
+msgid "Voto chiuso per questa sessione; le scelte già espresse restano segrete fino al"
+msgstr "Voting is closed for this session. Existing picks stay private until"
+
+msgid ". Il ripristino riapre il voto fino alla scadenza."
+msgstr ". Restoring the session reopens voting until the deadline."
+
+msgid "Ripristina"
+msgstr "Restore"
+
+msgid "la qualifica"
+msgstr "qualifying"
+
+msgid "la gara"
+msgstr "the race"
+
+msgid "Rettifica"
+msgstr "Correct"
+
+msgid "Pubblica"
+msgstr "Publish"
+
+msgid "e ricalcola i punti"
+msgstr "and recalculate points"
+
+msgid "Qualifica senza esito?"
+msgstr "No qualifying result?"
+
+msgid "Gara senza esito?"
+msgstr "No race result?"
+
+msgid "Confermo:"
+msgstr "I confirm that"
+
+msgid "qualifica senza Q3 valido"
+msgstr "there is no valid Q3 result"
+
+msgid "gara annullata"
+msgstr "the race was cancelled"
+
+msgid ". Nessun punto per la sessione e niente bonus combinato."
+msgstr ". No session points or combined bonus will be awarded."
+
+msgid "Annulla"
+msgstr "Cancel"
+
+msgid "Qualifica cancellata in anticipo?"
+msgstr "Qualifying cancelled in advance?"
+
+msgid "Gara cancellata in anticipo?"
+msgstr "Race cancelled in advance?"
+
+msgid "la qualifica è cancellata"
+msgstr "qualifying is cancelled"
+
+msgid "la gara è cancellata"
+msgstr "the race is cancelled"
+
+msgid ". Il voto"
+msgstr ". Voting"
+
+msgid "della pole"
+msgstr "for pole"
+
+msgid "del podio"
+msgstr "for the podium"
+
+msgid "si chiude subito"
+msgstr "closes immediately"
+
+msgid ", l’altra sessione resta votabile"
+msgstr ", while the other session stays open for voting"
+
+msgid "; le scelte già espresse restano segrete fino alla scadenza. Si può ripristinare."
+msgstr ". Existing picks stay private until the deadline. You can restore the session."
+
+msgid "Piloti che non partecipano"
+msgstr "Drivers not competing"
+
+msgid "I voti già espressi restano sul pilota scelto e non passano al sostituto. Chi lo aveva votato riceve un avviso."
+msgstr "Existing picks stay with the original driver. Players who picked that driver receive a warning."
+
+msgid "Partecipanti"
+msgstr "Entrants"
+
+msgid "Chi non partecipa"
+msgstr "Driver not competing"
+
+msgid "Sostituto"
+msgstr "Replacement"
+
+msgid "facoltativo"
+msgstr "optional"
+
+msgid "Pilota già in elenco"
+msgstr "Driver already listed"
+
+msgid "Nessuno o nuovo pilota"
+msgstr "None or new driver"
+
+msgid "Oppure un nuovo pilota"
+msgstr "Or add a new driver"
+
+msgid "Sigla"
+msgstr "Code"
+
+msgid "Nome"
+msgstr "Name"
+
+msgid "Scegli un pilota dall’elenco oppure, se non c’è, scrivi sigla di tre lettere e nome. Lascia tutto vuoto se nessuno lo sostituisce: risulterà ritirato."
+msgstr "Choose a listed driver or enter a new driver’s three-letter code and name. Leave all fields blank to record a withdrawal without a replacement."
+
+msgid "Aggiorna partecipanti"
+msgstr "Update entrants"
+
+msgid "sostituito da"
+msgstr "replaced by"
+
+msgid "ritirato"
+msgstr "withdrawn"
+
+msgid "Inserito per errore?"
+msgstr "Made a mistake?"
+
+msgid "torna a partecipare"
+msgstr "will return"
+
+msgid "e"
+msgstr "and"
+
+msgid "viene tolto, se nessuno lo ha votato"
+msgstr "will be removed if nobody picked them"
+
+msgid ". Possibile fino alla pubblicazione del risultato."
+msgstr ". You can undo this change until the result is published."
+
+msgid "Cognomi e colori"
+msgstr "Surnames and colours"
+
+msgid "Le correzioni valgono per tutti i GP in cui compare lo stesso pilota o la stessa squadra, anche nello storico."
+msgstr "Corrections apply to all Grands Prix involving the same driver or team, including past seasons."
+
+msgid "Cognome del pilota"
+msgstr "Driver’s surname"
+
+msgid "Nuovo cognome"
+msgstr "New surname"
+
+msgid "Salva cognome"
+msgstr "Save surname"
+
+msgid "Colore della squadra"
+msgstr "Team colour"
+
+msgid "Squadra"
+msgstr "Team"
+
+msgid "Scegli squadra"
+msgstr "Choose a team"
+
+msgid "Nuovo colore (#RRGGBB)"
+msgstr "New colour (#RRGGBB)"
+
+msgid "Salva colore"
+msgstr "Save colour"
+
+msgid "Scegli un pilota."
+msgstr "Choose a driver."
+
+msgid "Le modifiche a «{session}» andranno perse. Salvare solo questo pronostico?"
+msgstr "Your changes to “{session}” will be lost. Save only this prediction?"
+
+msgid "Scegli piloti diversi per il podio."
+msgstr "Choose different drivers for the podium."
+
+msgid "Scegli almeno un pilota per il podio."
+msgstr "Choose at least one driver for the podium."
+
+msgid "Scegli una voce dall’elenco."
+msgstr "Choose an item from the list."
+
+msgid "Inserisci il nuovo valore."
+msgstr "Enter the new value."
+
+msgid "Pronostico salvato."
+msgstr "Prediction saved."
+
+msgid "pole annullata"
+msgstr "pole cancelled"
+
+msgid "pole in attesa"
+msgstr "pole pending"
+
+msgid "pole assente"
+msgstr "no pole pick"
+
+msgid "podio annullato"
+msgstr "podium cancelled"
+
+msgid "podio in attesa"
+msgstr "podium pending"
+
+msgid "podio assente"
+msgstr "no podium picks"
+
+msgid "Votazione chiusa."
+msgstr "Voting closed."
+
+#, python-format
+msgid "%(driver)s non partecipa più a questa sessione"
+msgstr "%(driver)s is no longer competing in this session"
+
+msgid ". Il tuo voto resta su di lui e non vale punti: aggiornalo se vuoi."
+msgstr ". Your pick stays with this driver and scores no points. You can still update it."
+
+msgid ". Il voto resta su di lui e non vale punti."
+msgstr ". Your pick stays with this driver and scores no points."
+
+msgid "Usa un colore esadecimale nel formato #RRGGBB."
+msgstr "Use a hexadecimal colour in #RRGGBB format."
+
+#, python-format
+msgid " (sostituito da %(driver)s)"
+msgstr " (replaced by %(driver)s)"
+
+msgid "Sessione annullata. Il voto per questa sessione è chiuso."
+msgstr "Session cancelled. Voting is closed for this session."
+
+msgid "Sessione annullata. Punteggi aggiornati."
+msgstr "Session cancelled. Scores updated."
+
+msgid "Sessione ripristinata: si può di nuovo votare fino alla scadenza."
+msgstr "Session restored. Voting is open again until the deadline."
+
+msgid "Sessione ripristinata. Pubblica il risultato per assegnare i punti."
+msgstr "Session restored. Publish the result to award points."
+
+msgid "Partecipanti aggiornati."
+msgstr "Entrants updated."
+
+msgid "Anagrafica aggiornata."
+msgstr "Details updated."
+
+msgid "Risultato pubblicato. Punteggi aggiornati."
+msgstr "Result published. Scores updated."
+
+msgid "Assente"
+msgstr "No prediction"
+
+msgid "In attesa"
+msgstr "Pending"
+
+msgid "Scegli il pilota che non partecipa."
+msgstr "Choose the driver who is not competing."
+
+#, python-format
+msgid "%(driver)s di nuovo in gara. Partecipanti aggiornati."
+msgstr "%(driver)s is competing again. Entrants updated."
+
+msgid "Da chiudere"
+msgstr "Voting not yet closed"
+
+msgid "0 · Errato"
+msgstr "0 · Incorrect"
+
+msgid "La stagione è archiviata."
+msgstr "The season is archived."
+
+msgid "Finestra di voto non valida."
+msgstr "Invalid voting window."
+
+msgid "Scegli piloti diversi per le posizioni del podio."
+msgstr "Choose different drivers for each podium position."
+
+msgid "Completa le posizioni richieste."
+msgstr "Complete the required positions."
+
+msgid "Sessione annullata: il voto è chiuso. Nessuna modifica salvata."
+msgstr "Session cancelled. Voting is closed. No changes saved."
+
+msgid "Votazione non aperta. Nessuna modifica salvata."
+msgstr "Voting is not open. No changes saved."
+
+msgid "La finestra non è aperta."
+msgstr "Voting is not open."
+
+msgid "Chiudi la votazione prima di pubblicare il risultato."
+msgstr "Close voting before publishing the result."
+
+msgid "Sessione annullata. Ripristinala prima di pubblicare il risultato."
+msgstr "Session cancelled. Restore it before publishing the result."
+
+msgid "Sigla già usata: scegli il pilota dall’elenco."
+msgstr "Code already in use. Choose the driver from the list."
+
+msgid "Sessione annullata."
+msgstr "Session cancelled."
+
+msgid "Il pilota è nel risultato ufficiale. Rettifica prima il risultato."
+msgstr "The driver is in the official result. Correct the result first."
+
+msgid "Risultato ufficiale già pubblicato: la sostituzione non si può più annullare."
+msgstr "The official result has already been published. You can no longer undo the replacement."
+
+msgid "Indica un solo pilota per posizione."
+msgstr "Choose only one driver per position."
+
+msgid "Podio incompleto. Conferma per salvare le posizioni vuote."
+msgstr "Incomplete podium. Confirm to save blank positions."
+
+msgid "Pilota sostituto non valido."
+msgstr "Invalid replacement driver."
+
+#, python-format
+msgid "%(driver)s non partecipa già a questa sessione."
+msgstr "%(driver)s is already out of this session."
+
+#, python-format
+msgid "%(driver)s è già iscritto a questa sessione."
+msgstr "%(driver)s is already entered in this session."
+
+msgid "Scegli il pilota sostituito, non il sostituto."
+msgstr "Choose the original driver instead of the replacement."
+
+#, python-format
+msgid "Il numero %(number)s è già usato da un altro partecipante."
+msgstr "Another entrant is already using number %(number)s."
+
+msgid "Scegli un pilota iscritto a questa sessione."
+msgstr "Choose a driver entered in this session."
+
+#, python-format
+msgid "%(session)s annullata: voto non accettato. Nessuna modifica salvata."
+msgstr "%(session)s cancelled. Prediction rejected. No changes saved."
+
+msgid "Per un nuovo pilota indica una sigla di tre lettere e il nome."
+msgstr "Enter a three-letter code and a name for the new driver."
+
+#, python-format
+msgid "%(driver)s ha già ricevuto voti: la sostituzione non si può annullare. Nessuna modifica salvata."
+msgstr "%(driver)s has already received picks. You cannot undo the replacement. No changes saved."
+
+#, python-format
+msgid "Annulla prima la sostituzione di %(driver)s."
+msgstr "Undo the replacement of %(driver)s first."
+
+#, python-format
+msgid "%(driver)s compare in un risultato precedente: sostituzione non annullabile."
+msgstr "%(driver)s appears in a previous result. You cannot undo the replacement."
+
+#, python-format
+msgid "%(driver)s non partecipa più a questa sessione."
+msgstr "%(driver)s is no longer competing in this session."
+
+msgid "Pole"
+msgstr "Pole"
+
+msgid "Password aggiornata."
+msgstr "Password updated."
+
+msgid "Azione sconosciuta."
+msgstr "Unknown action."
+
+msgid "Troppi tentativi di accesso. Riprova tra un minuto."
+msgstr "Too many sign-in attempts. Try again in a minute."
+
+msgid "Accesso temporaneamente non disponibile. Riprova tra poco."
+msgstr "Sign-in temporarily unavailable. Try again shortly."
+
+msgid "Tra amici"
+msgstr "With friends"
+
+msgid "podio"
+msgstr "podium"
+
+msgid "Arabia Saudita"
+msgstr "Saudi Arabia"
+
+msgid "Giappone"
+msgstr "Japan"
+
+msgid "Cina"
+msgstr "China"
+
+msgid "Portogallo"
+msgstr "Portugal"
+
+msgid "Gran Bretagna"
+msgstr "Great Britain"
+
+msgid "Belgio"
+msgstr "Belgium"
+
+msgid "Ungheria"
+msgstr "Hungary"
+
+msgid "Italia"
+msgstr "Italy"
+
+msgid "Spagna"
+msgstr "Spain"
+
+msgid "Azerbaigian"
+msgstr "Azerbaijan"
+
+msgid "Turchia"
+msgstr "Türkiye"
+
+msgid "Messico"
+msgstr "Mexico"
+
+msgid "Brasile"
+msgstr "Brazil"
+
+msgid "Olanda"
+msgstr "Netherlands"
+
+msgid "Paesi Bassi"
+msgstr "Netherlands"
+
+msgid "Stati Uniti"
+msgstr "United States"
+
+msgid "San Paolo"
+msgstr "São Paulo"
+
+msgid "Città del Messico"
+msgstr "Mexico City"
+
+msgid "Catalogna"
+msgstr "Catalonia"
+
+msgid "Barcellona"
+msgstr "Barcelona"
+
+msgid "Annulla sostituzione di"
+msgstr "Undo replacement of"
+
+msgid "Annulla ritiro di"
+msgstr "Undo withdrawal of"
+
+msgid "Regno Unito"
+msgstr "United Kingdom"
+
+msgid "Citta del Messico"
+msgstr "Mexico City"
+
+msgid "sessione ufficiale"
+msgstr "official session"
+
+msgid "invio"
+msgstr "submission"
+
+msgid "Indovina il miglior tempo valido in Q3 per ottenere <b>5 punti</b>, anche se il pilota arretra in griglia per una penalità."
+msgstr "Pick the driver with the fastest valid Q3 lap to earn <b>5 points</b>, even if a penalty moves the driver down the grid."
+
+msgid "Per la gara lunga conta la posizione ufficiale dopo le penalità. La P1 vale <b>2 punti</b>, la P2 <b>3</b> e la P3 <b>4</b>. Puoi scegliere il poleman anche per il podio."
+msgstr "The official race result after penalties counts. P1 earns <b>2 points</b>, P2 earns <b>3</b> and P3 earns <b>4</b>. You can also pick the pole sitter for the podium."
+
+msgid "Il podio esatto vale in tutto <b>15 punti</b>. Se indovini anche la pole arrivi a <b>25 punti</b> nel weekend."
+msgstr "A perfect podium earns a total of <b>15 points</b>. Get pole right too and you earn <b>25 points</b> for the weekend."
+

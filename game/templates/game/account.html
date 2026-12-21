@@ -1,22 +1,20 @@
 {% extends 'game/base.html' %}
-{% block title %}Il mio account · F1 tra amici{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Il mio account" %} · {% translate "F1 tra amici" %}{% endblock %}
 {% block content %}
-  <h1>Il mio account</h1>
+  <h1>{% translate "Il mio account" %}</h1>
   <div class="grid">
-    <form class="card login-form" method="post" aria-labelledby="account-name-heading">
-      {% csrf_token %}
-      <input type="hidden" name="azione" value="nome">
-      <h2 id="account-name-heading">Nome utente</h2>
-      <p>Il nome viene mostrato anche nei pronostici, in classifica e nelle statistiche. Dopo la modifica, usalo per accedere.</p>
-      {{ name_form.as_div }}
-      <button type="submit" class="primary">Salva nome utente</button>
-    </form>
+    <section class="card" aria-labelledby="account-name-heading">
+      <h2 id="account-name-heading">{% translate "Nome utente" %}</h2>
+      <p><strong>{{ user.username }}</strong></p>
+      <p>{% translate "Il nome utente è fisso. Usalo per accedere." %}</p>
+    </section>
     <form class="card login-form" method="post" aria-labelledby="account-password-heading">
       {% csrf_token %}
       <input type="hidden" name="azione" value="password">
-      <h2 id="account-password-heading">Password</h2>
+      <h2 id="account-password-heading">{% translate "Password" %}</h2>
       {{ password_form.as_div }}
-      <button type="submit" class="primary">Cambia password</button>
+      <button type="submit" class="primary">{% translate "Cambia password" %}</button>
     </form>
   </div>
 {% endblock %}

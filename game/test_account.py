@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.views.debug import SafeExceptionReporterFilter
 
 from .models import League, Membership, Season
 
@@ -24,58 +25,60 @@ class AccountTests(TestCase):
 
     def setUp(self):
         self.url = reverse('account')
+        self.password_data = {
+            'azione': 'password', 'old_password': self.old_password,
+            'new_password1': self.new_password, 'new_password2': self.new_password,
+        }
 
     def test_account_requires_current_membership(self):
         self.assertRedirects(self.client.get(self.url), f'{reverse("login")}?next={self.url}')
         for user in (self.outsider, self.historical):
             self.client.force_login(user)
             self.assertEqual(self.client.get(self.url).status_code, 403)
-            self.assertEqual(self.client.post(self.url, {'azione': 'nome', 'username': 'Altro'}).status_code, 403)
+            self.assertEqual(self.client.post(self.url, self.password_data).status_code, 403)
         self.client.force_login(self.user)
         self.assertContains(self.client.get(self.url), 'Il mio account')
         self.member.active = False
         self.member.save()
         self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.password_data).status_code, 403)
 
-    def test_change_username_preserves_account_and_login(self):
+    def test_username_is_read_only_even_on_direct_post(self):
         self.client.force_login(self.user)
-        response = self.client.post(self.url, {
-            'azione': 'nome', 'username': 'NuovoNome', 'user_id': self.other.pk, 'manager': True,
-        }, follow=True)
-        self.assertContains(response, 'Nome utente aggiornato')
+        response = self.client.get(self.url)
+        self.assertContains(response, '<strong>Giocatore</strong>')
+        self.assertNotContains(response, 'name="username"')
+        self.assertNotContains(response, 'value="nome"')
+        for data in (
+            {'azione': 'nome', 'username': 'Altro'},
+            {**self.password_data, 'username': 'Altro'},
+            {**self.password_data, 'azione': ['nome', 'password']},
+        ):
+            with self.subTest(action=data['azione']):
+                self.assertEqual(self.client.post(self.url, data).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.username, 'Giocatore')
+        self.assertTrue(self.user.check_password(self.old_password))
+
+    def test_password_change_cannot_target_another_user_or_escalate_permissions(self):
+        self.client.force_login(self.user)
+        data = {**self.password_data, 'user_id': self.other.pk, 'manager': True}
+        response = self.client.post(self.url, data)
+        self.assertRedirects(response, self.url)
         self.user.refresh_from_db()
         self.other.refresh_from_db()
         self.member.refresh_from_db()
-        self.assertEqual(self.user.username, 'NuovoNome')
-        self.assertEqual(self.other.username, 'Élise')
+        self.assertNotEqual(self.user.password, self.new_password)
+        self.assertTrue(self.user.check_password(self.new_password))
+        self.assertTrue(self.other.check_password('Altra-chiave-19!'))
         self.assertEqual(self.member.user_id, self.user.pk)
         self.assertFalse(self.member.manager)
-        self.assertTrue(self.user.check_password(self.old_password))
-        self.client.logout()
-        self.assertFalse(self.client.login(username='Giocatore', password=self.old_password))
-        self.assertTrue(self.client.login(username='NuovoNome', password=self.old_password))
-
-    def test_invalid_or_duplicate_username_rejected_and_case_change_allowed(self):
-        self.client.force_login(self.user)
-        for username in ('élise', 'Nome con spazi', 'x' * 151, '', 'Esterno'):
-            with self.subTest(username=username):
-                response = self.client.post(self.url, {'azione': 'nome', 'username': username})
-                self.assertEqual(response.status_code, 200)
-                self.assertTrue(response.context['name_form'].errors)
-                self.user.refresh_from_db()
-                self.assertEqual(self.user.username, 'Giocatore')
-        self.assertRedirects(self.client.post(self.url, {'azione': 'nome', 'username': 'giocatore'}), self.url)
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.username, 'giocatore')
 
     def test_password_change_keeps_current_session_and_invalidates_others(self):
         self.client.force_login(self.user)
         other_client = Client()
         other_client.force_login(self.user)
-        response = self.client.post(self.url, {
-            'azione': 'password', 'old_password': self.old_password,
-            'new_password1': self.new_password, 'new_password2': self.new_password,
-        }, follow=True)
+        response = self.client.post(self.url, self.password_data, follow=True)
         self.assertContains(response, 'Password aggiornata')
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.new_password))
@@ -105,15 +108,22 @@ class AccountTests(TestCase):
                 self.user.refresh_from_db()
                 self.assertTrue(self.user.check_password(self.old_password))
 
+    def test_password_values_filtered_from_error_reports(self):
+        self.client.force_login(self.user)
+        response = self.client.post(self.url, self.password_data)
+        filtered = SafeExceptionReporterFilter().get_post_parameters(response.wsgi_request)
+        for key in ('old_password', 'new_password1', 'new_password2'):
+            self.assertNotEqual(filtered[key], self.password_data[key])
+
     def test_post_requires_csrf_token(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.user)
-        self.assertEqual(client.post(self.url, {'azione': 'nome', 'username': 'Altro'}).status_code, 403)
+        self.assertEqual(client.post(self.url, self.password_data).status_code, 403)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.username, 'Giocatore')
+        self.assertTrue(self.user.check_password(self.old_password))
         client.get(self.url)
         token = client.cookies['csrftoken'].value
-        response = client.post(self.url, {'azione': 'nome', 'username': 'Altro', 'csrfmiddlewaretoken': token})
+        response = client.post(self.url, {**self.password_data, 'csrfmiddlewaretoken': token})
         self.assertEqual(response.status_code, 302)
 
     def test_account_keeps_selected_historical_season_on_post(self):
@@ -124,9 +134,9 @@ class AccountTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.context['season'], historical)
         self.assertEqual(response.context['seasons'], [current, historical])
-        response = self.client.post(url, {'azione': 'nome', 'username': 'Élise'})
-        self.assertTrue(response.context['name_form'].errors)
+        response = self.client.post(url, {**self.password_data, 'old_password': 'errata'})
+        self.assertTrue(response.context['password_form'].errors)
         self.assertEqual(response.context['season'], historical)
-        self.assertRedirects(self.client.post(url, {'azione': 'nome', 'username': 'Nuovo'}), url)
+        self.assertRedirects(self.client.post(url, self.password_data), url)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.username, 'Nuovo')
+        self.assertTrue(self.user.check_password(self.new_password))

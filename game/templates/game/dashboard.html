@@ -1,16 +1,17 @@
 {% extends "game/base.html" %}
 {% load static %}
-{% block title %}Statistiche · F1 tra amici{% endblock %}
+{% load i18n %}
+{% block title %}{% translate 'Statistiche' %} · {% translate 'F1 tra amici' %}{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}">{% endblock %}
 {% block content %}
-<div class="eyebrow">{{ member.league.name }} · {{ season.year }}</div>
-<h1>Statistiche</h1>
-<p class="stats-note">{{ official_count }} sessioni ufficiali · {{ pending }} in attesa di risultato{% if cancelled_count %} · {{ cancelled_count }} annullat{{ cancelled_count|pluralize:"a,e" }}, fuori dalle statistiche{% endif %}</p>
+<div class="eyebrow">{% translate member.league.name %} · {{ season.year }}</div>
+<h1>{% translate 'Statistiche' %}</h1>
+<p class="stats-note">{{ official_count }} {% if official_count == 1 %}{% translate 'sessione ufficiale' %}{% else %}{% translate 'sessioni ufficiali' %}{% endif %} · {{ pending }} {% translate 'in attesa di risultato' %}{% if cancelled_count %} · {{ cancelled_count }} {% if cancelled_count == 1 %}{% translate 'annullata' %}{% else %}{% translate 'annullate' %}{% endif %}{% translate ', fuori dalle statistiche' %}{% endif %}</p>
 <div class="stats-grid">
   <section class="card stats-wide">
-    <h2>Punti cumulati</h2>
+    <h2>{% translate 'Punti cumulati' %}</h2>
     {% if rounds %}
-    <div class="plot-key" data-legend="cumulati" data-legend-label="Giocatori nel grafico: premi un nome per nascondere o mostrare la sua linea">
+    <div class="plot-key" data-legend="cumulati" data-show-all="{% translate 'Mostra tutti' %}" data-legend-label="{% translate 'Giocatori nel grafico: premi un nome per nascondere o mostrare la sua linea' %}">
       {% for p in profiles %}
       <span class="key-item{% if p.dashed %} key-dashed{% endif %}" data-series="{{ p.series }}" style="--series:{{ p.color }}">{% if p.me %}<b class="plot-me">{{ p.name }}</b>{% else %}{{ p.name }}{% endif %} <strong>{{ p.total }} pt</strong></span>
       {% endfor %}
@@ -18,7 +19,7 @@
     <div class="plot-scroll">
       <div class="plot plot-tall" style="min-width:{{ min_width }}px">
         <div class="plot-scale">{% for value in scale %}<span>{{ value }}</span>{% endfor %}</div>
-        <svg viewBox="0 0 {{ plot_width }} 200" preserveAspectRatio="none" role="img" aria-label="Punti progressivi per round, valori nella tabella sottostante" data-plot="cumulati">
+        <svg viewBox="0 0 {{ plot_width }} 200" preserveAspectRatio="none" role="img" aria-label="{% translate 'Punti progressivi per round, valori nella tabella sottostante' %}" data-plot="cumulati">
           {% for p in profiles %}
           <g data-series="{{ p.series }}">
             {% if p.me %}<polyline class="plot-halo" points="{{ p.line }}" fill="none" stroke="white" stroke-width="8" stroke-linejoin="round" vector-effect="non-scaling-stroke" />{% endif %}
@@ -26,13 +27,13 @@
           </g>
           {% endfor %}
         </svg>
-        <div class="plot-axis"><span>Via</span>{% for gp in rounds %}<span title="{{ gp.name }}">R{{ gp.round_no }}</span>{% endfor %}</div>
+        <div class="plot-axis"><span>{% translate 'Via' %}</span>{% for gp in rounds %}<span title="{% translate gp.name %}">R{{ gp.round_no }}</span>{% endfor %}</div>
       </div>
     </div>
     <details class="stats-table">
-      <summary>Valori per round</summary>
+      <summary>{% translate 'Valori per round' %}</summary>
       <table>
-        <thead><tr><th>Giocatore</th>{% for gp in rounds %}<th>R{{ gp.round_no }} {{ gp.name }}</th>{% endfor %}</tr></thead>
+        <thead><tr><th>{% translate 'Giocatore' %}</th>{% for gp in rounds %}<th>R{{ gp.round_no }} {% translate gp.name %}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for p in profiles %}
           <tr><th scope="row">{{ p.name }}</th>{% for value in p.cumulative %}<td>{{ value }}</td>{% endfor %}</tr>
@@ -41,33 +42,33 @@
       </table>
     </details>
     {% else %}
-    <p class="stats-note">La prima linea apparirà dopo il primo risultato ufficiale.</p>
+    <p class="stats-note">{% translate 'La prima linea apparirà dopo il primo risultato ufficiale.' %}</p>
     {% endif %}
   </section>
 
   <section class="card accuracy-card" id="precisione">
-    <h2>La tua precisione</h2>
+    <h2>{% translate 'La tua precisione' %}</h2>
     {% if versus_options %}
     <form class="versus-form" method="get" action="{% url 'dashboard' %}#precisione" data-versus>
       <input type="hidden" name="stagione" value="{{ season.year }}">
-      <label for="versus-select">Confronta con</label>
+      <label for="versus-select">{% translate 'Confronta con' %}</label>
       <select id="versus-select" name="versus">
-        <option value="">Nessuno</option>
+        <option value="">{% translate 'Nessuno' %}</option>
         {% for rival in versus_options %}<option value="{{ rival.pk }}"{% if versus and versus.pk == rival.pk %} selected{% endif %}>{{ rival.name }}</option>{% endfor %}
       </select>
-      <button type="submit" class="versus-submit">Mostra</button>
+      <button type="submit" class="versus-submit">{% translate 'Mostra' %}</button>
     </form>
     {% endif %}
     {% if versus %}
     <p class="vs-key">
-      {% if voted %}<span class="vs-key-item vs-me" style="--series:{{ my_color }}">Tu ({{ member.user.username }})</span> <span class="vs-sep">vs</span>{% endif %}
-      <span class="vs-key-item vs-other" style="--series:{{ versus.color }}">{{ versus.name }}{% if voted %}, sopra in trasparenza{% endif %}</span>
+      {% if voted %}<span class="vs-key-item vs-me" style="--series:{{ my_color }}">{% translate 'Tu' %} ({{ member.user.username }})</span> <span class="vs-sep">vs</span>{% endif %}
+      <span class="vs-key-item vs-other" style="--series:{{ versus.color }}">{{ versus.name }}{% if voted %}{% translate ', sopra in trasparenza' %}{% endif %}</span>
     </p>
     {% endif %}
     {% if voted %}
-    <p class="stats-note">Le posizioni lasciate vuote contano solo per la partecipazione.</p>
+    <p class="stats-note">{% translate 'Le posizioni lasciate vuote contano solo per la partecipazione.' %}</p>
     {% else %}
-    <p class="stats-note"><strong>Nessun pronostico in questa stagione.</strong> Precisione e partecipazione appariranno dal primo voto chiuso.</p>
+    <p class="stats-note"><strong>{% translate 'Nessun pronostico in questa stagione.' %}</strong> {% translate 'Precisione e partecipazione appariranno dal primo voto chiuso.' %}</p>
     {% endif %}
     {% if voted or versus %}
     {% for item in accuracy %}
@@ -76,27 +77,27 @@
       <strong>{{ item.label }}</strong>
       <div class="stat-bar stat-bar-vs" aria-hidden="true">{% if voted %}<span class="vs-me" style="width:{{ item.rate|default:0 }}%;--series:{{ my_color }}"></span>{% endif %}<span class="vs-other" style="width:{{ item.other.rate|default:0 }}%;--series:{{ versus.color }}"></span></div>
       <dl class="vs-values">
-        {% if voted %}<div class="vs-me" style="--series:{{ my_color }}"><dt>Tu</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} centri · <b>{{ item.rate }}%</b>{% else %}Nessun dato{% endif %} · {{ item.played }}/{{ item.chances }} giocate</dd></div>{% endif %}
-        <div class="vs-other" style="--series:{{ versus.color }}"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} centri · <b>{{ item.other.rate }}%</b>{% else %}Nessun dato{% endif %} · {{ item.other.played }}/{{ item.other.chances }} giocate</dd></div>
+        {% if voted %}<div class="vs-me" style="--series:{{ my_color }}"><dt>{% translate 'Tu' %}</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} {% translate 'centri' %} · <b>{{ item.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.played }}/{{ item.chances }} {% translate 'giocate' %}</dd></div>{% endif %}
+        <div class="vs-other" style="--series:{{ versus.color }}"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} {% translate 'centri' %} · <b>{{ item.other.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.other.played }}/{{ item.other.chances }} {% translate 'giocate' %}</dd></div>
       </dl>
       {% else %}
       <div><strong>{{ item.label }}</strong>
-        {% if item.played %}<span>{{ item.hits }}/{{ item.played }} centri · <b>{{ item.rate }}%</b></span>
-        {% else %}<span>Nessun dato</span>{% endif %}
+        {% if item.played %}<span>{{ item.hits }}/{{ item.played }} {% translate 'centri' %} · <b>{{ item.rate }}%</b></span>
+        {% else %}<span>{% translate 'Nessun dato' %}</span>{% endif %}
       </div>
       <div class="stat-bar"><span style="width:{{ item.rate|default:0 }}%"></span></div>
-      <small>{{ item.played }}/{{ item.chances }} occasioni giocate</small>
+      <small>{{ item.played }}/{{ item.chances }} {% translate 'occasioni giocate' %}</small>
       {% endif %}
     </div>
     {% endfor %}
     {% endif %}
     {% if versus %}
-    <h3>Piloti scelti a confronto</h3>
-    <p class="stats-note">Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale.</p>
+    <h3>{% translate 'Piloti scelti a confronto' %}</h3>
+    <p class="stats-note">{% translate 'Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale.' %}</p>
     {% if versus_drivers %}
     <div class="stats-table">
-      <table aria-label="Confronto delle scelte pubbliche per pilota">
-        <thead><tr><th>Pilota</th><th>Tu</th><th>{{ versus.name }}</th></tr></thead>
+      <table aria-label="{% translate 'Confronto delle scelte pubbliche per pilota' %}">
+        <thead><tr><th>{% translate 'Pilota' %}</th><th>{% translate 'Tu' %}</th><th>{{ versus.name }}</th></tr></thead>
         <tbody>
           {% for pilot in versus_drivers %}
           <tr>
@@ -108,24 +109,24 @@
       </table>
     </div>
     {% else %}
-    <p class="stats-note">Nessuna scelta con esito ufficiale da confrontare.</p>
+    <p class="stats-note">{% translate 'Nessuna scelta con esito ufficiale da confrontare.' %}</p>
     {% endif %}
     {% endif %}
   </section>
 
   <section class="card">
-    <h2>Anticipo del voto</h2>
-    <p class="stats-note">Orario noto per {{ timed }}/{{ sent }} invii chiusi. A Monaco pole e podio contano una volta.</p>
+    <h2>{% translate 'Anticipo del voto' %}</h2>
+    <p class="stats-note">{% translate 'Orario noto per' %} {{ timed }}/{{ sent }} {% translate 'invii chiusi. A Monaco pole e podio contano una volta.' %}</p>
     {% if timed %}
-    <div class="plot-key" data-legend="anticipo" data-legend-label="Giocatori nel grafico: premi un nome per nascondere o mostrare il suo profilo">
+    <div class="plot-key" data-legend="anticipo" data-show-all="{% translate 'Mostra tutti' %}" data-legend-label="{% translate 'Giocatori nel grafico: premi un nome per nascondere o mostrare il suo profilo' %}">
       {% for p in profiles %}{% if p.timed %}
-      <span class="key-item{% if p.dashed %} key-dashed{% endif %}" data-series="{{ p.series }}" style="--series:{{ p.color }}">{% if p.me %}<b class="plot-me">{{ p.name }}</b>{% else %}{{ p.name }}{% endif %} <strong>{{ p.timed }} invii</strong></span>
+      <span class="key-item{% if p.dashed %} key-dashed{% endif %}" data-series="{{ p.series }}" style="--series:{{ p.color }}">{% if p.me %}<b class="plot-me">{{ p.name }}</b>{% else %}{{ p.name }}{% endif %} <strong>{{ p.timed }} {% if p.timed == 1 %}{% translate 'invio' %}{% else %}{% translate 'invii' %}{% endif %}</strong></span>
       {% endif %}{% endfor %}
     </div>
     <div class="plot-scroll">
       <div class="plot plot-hist">
         <div class="plot-scale"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
-        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Distribuzione degli invii per anticipo, percentuali nella tabella sottostante" data-plot="anticipo">
+        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{% translate 'Distribuzione degli invii per anticipo, percentuali nella tabella sottostante' %}" data-plot="anticipo">
           {% for p in profiles %}{% if p.timed %}
           <polyline data-series="{{ p.series }}" points="{{ p.histogram }}" stroke="{{ p.color }}" stroke-width="{% if p.me %}3{% else %}2{% endif %}"{% if p.dashed %} stroke-dasharray="6 4"{% endif %} fill="{{ p.color }}" fill-opacity=".12" vector-effect="non-scaling-stroke" />
           {% endif %}{% endfor %}
@@ -134,10 +135,10 @@
       </div>
     </div>
     <details class="stats-table">
-      <summary>Percentuali per fascia</summary>
-      <p class="stats-note">Conta l’ultimo salvataggio prima della chiusura. Il limite superiore è incluso.</p>
+      <summary>{% translate 'Percentuali per fascia' %}</summary>
+      <p class="stats-note">{% translate 'Conta l’ultimo salvataggio prima della chiusura. Il limite superiore è incluso.' %}</p>
       <table>
-        <thead><tr><th>Giocatore</th>{% for band in bands %}<th>{{ band }}</th>{% endfor %}</tr></thead>
+        <thead><tr><th>{% translate 'Giocatore' %}</th>{% for band in bands %}<th>{{ band }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for p in profiles %}{% if p.timed %}
           <tr><th scope="row">{{ p.name }}</th>{% for value in p.percentages %}<td>{{ value|floatformat:1 }}%</td>{% endfor %}</tr>
@@ -146,30 +147,30 @@
       </table>
     </details>
     {% elif sent %}
-    <p class="stats-note"><strong>Nessun dato.</strong> Gli invii chiusi di questa stagione non hanno un orario registrato, quindi l’anticipo non è calcolabile.</p>
+    <p class="stats-note"><strong>{% translate 'Nessun dato.' %}</strong> {% translate 'Gli invii chiusi di questa stagione non hanno un orario registrato, quindi l’anticipo non è calcolabile.' %}</p>
     {% else %}
-    <p class="stats-note">Nessun invio con orario disponibile.</p>
+    <p class="stats-note">{% translate 'Nessun invio con orario disponibile.' %}</p>
     {% endif %}
   </section>
 
   <section class="card">
-    <h2>Piloti più scelti</h2>
-    <p class="stats-note">Una scelta per ogni posizione con esito ufficiale.</p>
+    <h2>{% translate 'Piloti più scelti' %}</h2>
+    <p class="stats-note">{% translate 'Una scelta per ogni posizione con esito ufficiale.' %}</p>
     {% for pilot in popular %}
     <div class="stat-metric">
       <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><b>{{ pilot.votes }}</b></div>
       <div class="stat-bar"><span style="width:{{ pilot.width }}%"></span></div>
     </div>
-    {% empty %}<p class="stats-note">Nessuna scelta valutata.</p>{% endfor %}
+    {% empty %}<p class="stats-note">{% translate 'Nessuna scelta valutata.' %}</p>{% endfor %}
   </section>
   <section class="card mode-card">
-    <h2>Punti per pilota</h2>
-    <p class="stats-note">Il bonus podio si divide in tre. Il bonus weekend va al poleman.</p>
+    <h2>{% translate 'Punti per pilota' %}</h2>
+    <p class="stats-note">{% translate 'Il bonus podio si divide in tre. Il bonus weekend va al poleman.' %}</p>
     {% if productive %}
     <fieldset class="mode-switch">
-      <legend>Mostra</legend>
-      <input type="radio" name="vista-piloti" id="vista-piloti-totali" value="totali" checked><label for="vista-piloti-totali">Totali</label>
-      <input type="radio" name="vista-piloti" id="vista-piloti-media" value="media"><label for="vista-piloti-media">Per scelta</label>
+      <legend>{% translate 'Mostra' %}</legend>
+      <input type="radio" name="vista-piloti" id="vista-piloti-totali" value="totali" checked><label for="vista-piloti-totali">{% translate 'Totali' %}</label>
+      <input type="radio" name="vista-piloti" id="vista-piloti-media" value="media"><label for="vista-piloti-media">{% translate 'Per scelta' %}</label>
     </fieldset>
     <div class="mode-total">
       {% for pilot in productive %}
@@ -180,33 +181,33 @@
       {% endfor %}
     </div>
     <div class="mode-avg">
-      <p class="stats-note">Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte.</p>
+      <p class="stats-note">{% translate 'Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte.' %}</p>
       {% for pilot in productive_avg %}
       <div class="stat-metric">
-        <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><span><b>{{ pilot.avg|floatformat:1 }} pt per scelta</b> · {{ pilot.points }} pt / {{ pilot.votes }} scelt{{ pilot.votes|pluralize:"a,e" }}</span></div>
+        <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><span><b>{{ pilot.avg|floatformat:1 }} {% translate 'pt per scelta' %}</b> · {{ pilot.points }} {% translate 'pt /' %} {{ pilot.votes }} {% if pilot.votes == 1 %}{% translate 'scelta' %}{% else %}{% translate 'scelte' %}{% endif %}</span></div>
         <div class="stat-bar"><span style="width:{{ pilot.width }}%"></span></div>
       </div>
       {% endfor %}
     </div>
-    {% else %}<p class="stats-note">Nessuna scelta valutata.</p>{% endif %}
+    {% else %}<p class="stats-note">{% translate 'Nessuna scelta valutata.' %}</p>{% endif %}
   </section>
 
   <section class="card stats-wide stats-table mode-card">
-    <h2>Migliori amici</h2>
+    <h2>{% translate 'Migliori amici' %}</h2>
     {% if best_friends %}
     <fieldset class="mode-switch">
-      <legend>Mostra</legend>
-      <input type="radio" name="vista-amici" id="vista-amici-totali" value="totali" checked><label for="vista-amici-totali">Totali</label>
-      <input type="radio" name="vista-amici" id="vista-amici-media" value="media"><label for="vista-amici-media">Per scelta</label>
+      <legend>{% translate 'Mostra' %}</legend>
+      <input type="radio" name="vista-amici" id="vista-amici-totali" value="totali" checked><label for="vista-amici-totali">{% translate 'Totali' %}</label>
+      <input type="radio" name="vista-amici" id="vista-amici-media" value="media"><label for="vista-amici-media">{% translate 'Per scelta' %}</label>
     </fieldset>
     <div class="mode-total">
-      <p class="stats-note">Per ogni giocatore il pilota con cui ha guadagnato più punti. A pari punti vale il pilota scelto più volte, poi il cognome in ordine alfabetico.</p>
+      <p class="stats-note">{% translate 'Per ogni giocatore il pilota con cui ha guadagnato più punti. A pari punti vale il pilota scelto più volte, poi il cognome in ordine alfabetico.' %}</p>
       <table>
-        <thead><tr><th>Pos.</th><th>Giocatore</th><th>Pilota</th><th>Scelte</th><th>Punti</th></tr></thead>
+        <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Pilota' %}</th><th>{% translate 'Scelte' %}</th><th>{% translate 'Punti' %}</th></tr></thead>
         <tbody>
           {% for pair in best_friends %}
           <tr{% if pair.me or pair.rank == 1 %} class="{% if pair.me %}personal {% endif %}{% if pair.rank == 1 %}leader{% endif %}"{% endif %}>
-            <td>{{ pair.rank }}°</td><th scope="row">{{ pair.name }}</th>
+            <td>{{ pair.rank }}{% if lang == 'it' %}°{% endif %}</td><th scope="row">{{ pair.name }}</th>
             <td><span class="pilot"><span class="swatch" style="--team:{{ pair.color }}" aria-hidden="true"></span>{{ pair.surname }} <span class="pilot-code">{{ pair.code }}</span></span></td>
             <td>{{ pair.votes }}</td><td><strong>{{ pair.points }}</strong></td>
           </tr>
@@ -215,13 +216,13 @@
       </table>
     </div>
     <div class="mode-avg">
-      <p class="stats-note">Per ogni giocatore il pilota con più punti per scelta. A pari media vale il pilota scelto più volte, poi il cognome; le righe seguono la media, poi le scelte. Con poche scelte la media cambia molto: guarda anche la colonna Scelte.</p>
+      <p class="stats-note">{% translate 'Per ogni giocatore il pilota con più punti per scelta. A pari media vale il pilota scelto più volte, poi il cognome; le righe seguono la media, poi le scelte. Con poche scelte la media cambia molto: guarda anche la colonna Scelte.' %}</p>
       <table>
-        <thead><tr><th>Pos.</th><th>Giocatore</th><th>Pilota</th><th>Scelte</th><th>Punti</th><th>Per scelta</th></tr></thead>
+        <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Pilota' %}</th><th>{% translate 'Scelte' %}</th><th>{% translate 'Punti' %}</th><th>{% translate 'Per scelta' %}</th></tr></thead>
         <tbody>
           {% for pair in best_friends_avg %}
           <tr{% if pair.me or pair.rank == 1 %} class="{% if pair.me %}personal {% endif %}{% if pair.rank == 1 %}leader{% endif %}"{% endif %}>
-            <td>{{ pair.rank }}°</td><th scope="row">{{ pair.name }}</th>
+            <td>{{ pair.rank }}{% if lang == 'it' %}°{% endif %}</td><th scope="row">{{ pair.name }}</th>
             <td><span class="pilot"><span class="swatch" style="--team:{{ pair.color }}" aria-hidden="true"></span>{{ pair.surname }} <span class="pilot-code">{{ pair.code }}</span></span></td>
             <td>{{ pair.votes }}</td><td>{{ pair.points }}</td><td><strong>{{ pair.avg|floatformat:1 }}</strong></td>
           </tr>
@@ -229,8 +230,8 @@
         </tbody>
       </table>
     </div>
-    {% else %}<p class="stats-note">Nessuna coppia valutata.</p>{% endif %}
-    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.year }}{% endif %}">I miei piloti: i tuoi punti con ciascun pilota</a></p>
+    {% else %}<p class="stats-note">{% translate 'Nessuna coppia valutata.' %}</p>{% endif %}
+    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.year }}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}" defer></script>

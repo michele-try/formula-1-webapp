@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Prefetch
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionResult
 from .services import POINTS, SLOTS, counted_revisions
@@ -324,13 +325,13 @@ def report(member, season, versus=None):
             for kind, session in sessions.items():
                 sid = session.pk
                 if sid not in closed:
-                    row[kind] = 'Da chiudere'
+                    row[kind] = gettext('Da chiudere')
                     continue
                 if sid in cancelled:
-                    row[kind] = 'Annullata'
+                    row[kind] = gettext('Annullata')
                     continue
                 if sid not in results:
-                    row[kind] = 'In attesa'
+                    row[kind] = gettext('In attesa')
                     continue
                 stats = accuracy[pk]
                 # Tutte le occasioni ufficiali della stagione valgono anche per
@@ -339,13 +340,13 @@ def report(member, season, versus=None):
                     stats[slot]['chances'] += 1
                 revision = votes.get((pk, sid))
                 if not revision:
-                    row[kind] = 'Assente'
+                    row[kind] = gettext('Assente')
                     continue
                 score = revision.prediction.sessionscore
                 # Pole e Gara mostrano i punti base; i bonus (podio e weekend
                 # perfetto, registrati sulla gara) hanno una colonna propria.
                 extra = score.podium_bonus + score.combined_bonus
-                row[kind] = score.base if score.points else '0 · Errato'
+                row[kind] = score.base if score.points else gettext('0 · Errato')
                 row['bonus'] = (row['bonus'] if row['bonus'] != '—' else 0) + extra
                 row['total'] += score.points
                 player[kind] += score.base

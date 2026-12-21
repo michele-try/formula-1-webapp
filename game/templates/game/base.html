@@ -1,55 +1,64 @@
-{% load static %}
+{% load static i18n %}{% get_current_language as lang %}
 <!doctype html>
-<html lang="it">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}F1 tra amici{% endblock %}</title>
+  <title>{% block title %}{% translate 'F1 tra amici' %}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'game/style.css' %}">
   {% block extra_css %}{% endblock %}
 </head>
 <body>
-  <a class="skip" href="#contenuto">Vai al contenuto</a>
+  <a class="skip" href="#contenuto">{% translate 'Vai al contenuto' %}</a>
   <header class="masthead">
     <div class="shell mast-inner">
-      <a class="brand" href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="F1 tra amici, home">
+      <a class="brand" href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="{% translate 'F1 tra amici, home' %}">
         <svg width="48" height="32" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true">
           <path d="M12 2h10l-4 9H8zm20 0h10l-4 9H28zM18 11h10l-4 9H14zm20 0h10l-4 9H34zM4 20h10l-4 9H0zm20 0h10l-4 9H20z"/>
         </svg>
-        F1 tra amici
+        {% translate 'F1 tra amici' %}
       </a>
       {% if user.is_authenticated %}
         {% with page=request.resolver_match.url_name %}
-          <nav class="tabs" aria-label="Principale">
-            <a href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>Gran Premi</a>
-            <a href="{% url 'standings' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'standings' %}aria-current="page"{% endif %}>Classifica</a>
-            <a href="{% url 'dashboard' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'dashboard' or page == 'my_drivers' %}aria-current="page"{% endif %}>Statistiche</a>
+          <nav class="tabs" aria-label="{% translate 'Principale' %}">
+            <a href="{% url 'home' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>{% translate 'Gran Premi' %}</a>
+            <a href="{% url 'standings' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'standings' %}aria-current="page"{% endif %}>{% translate 'Classifica' %}</a>
+            <a href="{% url 'dashboard' %}{% if season %}?stagione={{ season.year }}{% endif %}" {% if page == 'dashboard' or page == 'my_drivers' %}aria-current="page"{% endif %}>{% translate 'Statistiche' %}</a>
           </nav>
         {% endwith %}
         <form class="account" method="post" action="{% url 'logout' %}">
           {% csrf_token %}
           {% url 'account' as account_url %}
-          <a class="account-link" href="{{ account_url }}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="Profilo personale di {{ user.username }}"{% if request.resolver_match.url_name == 'account' %} aria-current="page"{% endif %}>
+          <a class="account-link" href="{{ account_url }}{% if season %}?stagione={{ season.year }}{% endif %}" aria-label="{% translate 'Profilo personale di' %} {{ user.username }}"{% if request.resolver_match.url_name == 'account' %} aria-current="page"{% endif %}>
             <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
             <span class="username">{{ user.username }}</span>
           </a>
-          <button type="submit" class="logout" title="Esci">
+          <button type="submit" class="logout" title="{% translate 'Esci' %}">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>
-            <span class="sr-only">Esci</span>
+            <span class="sr-only">{% translate 'Esci' %}</span>
           </button>
         </form>
       {% endif %}
+      <form class="language-switch" method="post" action="{% url 'set_language' %}" aria-label="{% translate 'Lingua' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% if request.method == 'POST' and weekend %}{% url 'weekend' weekend.pk %}{% else %}{{ request.path }}{% if next %}?next={{ next|urlencode }}{% elif season and request.GET.stagione or versus %}?stagione={{ season.year }}{% if versus %}&amp;versus={{ versus.pk }}{% endif %}{% endif %}{% endif %}">
+        {% for code, label, flag in language_flags %}
+          <button type="submit" name="language" value="{{ code }}" lang="{{ code }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="{% if lang == code %}true{% else %}false{% endif %}">
+            {{ flag }}
+          </button>
+        {% endfor %}
+      </form>
     </div>
   </header>
   <main class="shell" id="contenuto">
     {% if seasons|length > 1 and user.is_authenticated %}
       {% with page=request.resolver_match.url_name %}
         <form class="season-switch" method="get" action="{% if page == 'weekend' or page == 'home' %}{% url 'home' %}{% else %}{{ request.path }}{% endif %}">
-          <label for="season-select">Stagione</label>
+          <label for="season-select">{% translate 'Stagione' %}</label>
           <select id="season-select" name="stagione">
             {% for option in seasons %}<option value="{{ option.year }}"{% if option.pk == season.pk %} selected{% endif %}>{{ option.year }}</option>{% endfor %}
           </select>
-          <button type="submit">Vai</button>
+          <button type="submit">{% translate 'Vai' %}</button>
         </form>
       {% endwith %}
     {% endif %}
@@ -59,7 +68,7 @@
     {% block content %}{% endblock %}
   </main>
   <script>
-    const formatter = new Intl.DateTimeFormat("it-IT", {
+    const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {
       day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
     });
     for (const time of document.querySelectorAll("time[data-local]")) {

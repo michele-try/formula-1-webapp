@@ -1,25 +1,26 @@
 {% extends 'game/base.html' %}
-{% block title %}Accedi · F1 tra amici{% endblock %}
+{% load i18n %}
+{% block title %}{% translate 'Accedi' %} · {% translate 'F1 tra amici' %}{% endblock %}
 {% block content %}
   <div class="login-layout">
     <div class="asphalt login-art">
-      <span class="eyebrow">Formula 1 &nbsp; / &nbsp; Lega privata</span>
-      <p>Chi sale<br>sul podio?</p>
+      <span class="eyebrow">Formula 1 &nbsp; / &nbsp; {% translate 'Lega privata' %}</span>
+      <p>{% translate 'Chi sale<br>sul podio?' %}</p>
       {% include 'game/track.html' %}
     </div>
     <form class="login-form" method="post" action="{% url 'login' %}">
       {% csrf_token %}
-      <h1>Accedi</h1>
-      <p>Entra nella lega per fare i tuoi pronostici.</p>
+      <h1>{% translate 'Accedi' %}</h1>
+      <p>{% translate 'Entra nella lega per fare i tuoi pronostici.' %}</p>
       {% if form.errors %}
-        <div class="notice error" role="alert">Accesso non riuscito. Controlla nome utente e password.</div>
+        <div class="notice error" role="alert">{% translate 'Accesso non riuscito. Controlla nome utente e password.' %}</div>
       {% endif %}
       <input type="hidden" name="next" value="{{ next }}">
-      <label for="id_username">Nome utente</label>
+      <label for="id_username">{% translate 'Nome utente' %}</label>
       <input name="username" id="id_username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" autocapitalize="none" required autofocus>
-      <label for="id_password">Password</label>
+      <label for="id_password">{% translate 'Password' %}</label>
       <input type="password" name="password" id="id_password" autocomplete="current-password" required>
-      <button class="primary" type="submit">Accedi <span aria-hidden="true">→</span></button>
+      <button class="primary" type="submit">{% translate 'Accedi' %} <span aria-hidden="true">→</span></button>
     </form>
   </div>
 {% endblock %}

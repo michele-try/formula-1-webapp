@@ -27,7 +27,7 @@ env -u PGDATABASE DEMO_SQLITE_PATH=/percorso/copia.sqlite3 poetry run python man
 env -u PGDATABASE DEMO_SQLITE_PATH=/percorso/copia.sqlite3 poetry run python manage.py unisci_storico_2026 storico-2026.sqlite3 --mappa /percorso/mappa.json --crea-account --dry-run
 ```
 
-La simulazione ricalcola tutti i punteggi e annulla la transazione. Dopo la verifica, ripetere senza `--dry-run` sulla copia di collaudo. Il comando rifiuta una stagione 2026 già presente, per evitare duplicazioni. L'originale e la partita vera richiedono una decisione esplicita prima della sostituzione. Nel sito il selettore «Stagione» consente di consultare i GP, la classifica e le statistiche del 2026 archiviato. Per modificare il proprio nome utente o la password, aprire l'account dall'avatar nella barra superiore.
+La simulazione ricalcola tutti i punteggi e annulla la transazione. Dopo la verifica, ripetere senza `--dry-run` sulla copia di collaudo. Il comando rifiuta una stagione 2026 già presente, per evitare duplicazioni. L'originale e la partita vera richiedono una decisione esplicita prima della sostituzione. Nel sito il selettore «Stagione» consente di consultare i GP, la classifica e le statistiche del 2026 archiviato. Dall'avatar nella barra superiore si apre l'account per cambiare la password. Il nome utente è fisso. La bandiera consente di scegliere italiano (predefinito) o inglese.
 
 **Cosa succede quando chiudi l'hosting.** Fermare il server (`Ctrl+C`), lo script del tunnel o spegnere il PC non cancella nulla: voti, risultati e account restano nel file `.sqlite3` e ritornano al successivo avvio sullo stesso file. Con il tunnel spento gli amici non raggiungono l'app; al riavvio lo script stampa un indirizzo nuovo da rimandare. I dati spariscono solo se cancelli o sovrascrivi il file: per la partita vera fai una copia di `gruppo.sqlite3` a server fermo, per esempio `cp gruppo.sqlite3 ~/backup/gruppo-$(date +%F).sqlite3`.
 
@@ -85,23 +85,57 @@ poetry run python manage.py test game.browser
 
 [Team e schede degli agenti](AGENTS.md) · [Stato del progetto](docs/status_report.md) · [Regolamento](docs/game_rules.md) · [Schema](docs/database_design.md) · [Statistiche](docs/analytics.md)
 
-## Accesso degli amici via tunnel
+## Hosting online temporaneo per gli amici (Cloudflare)
 
-La partita vera del gruppo usa un database separato dalla demo (`gruppo.sqlite3` nella radice, escluso da Git) e si apre agli amici con un tunnel rapido Cloudflare verso questo PC. L'indirizzo `https://….trycloudflare.com` cambia a ogni avvio e funziona solo finché il comando resta attivo.
+Il server gira su questo PC e usa `gruppo.sqlite3`, la partita persistente del gruppo. Il tunnel rapido Cloudflare crea un indirizzo HTTPS pubblico temporaneo (`https://….trycloudflare.com`) che puoi inviare agli amici. Per entrare ciascuno deve avere un account attivo, con nome utente e password personali. L'indirizzo cambia a ogni avvio e funziona mentre il PC è acceso, connesso a Internet e lo script è attivo.
 
-Iscrivi i giocatori. La password compare una sola volta: mandala all'amico in privato.
+### 1. Preparare il gruppo
+
+Apri un terminale nella radice di questo repository. Se il gruppo è già pronto, puoi saltare la creazione degli account. Prima di un aggiornamento, a server fermo, salva una copia privata del database.
 
 ```bash
-unset PGDATABASE DEMO_SQLITE_PATH
+unset PGDATABASE DEMO_SQLITE_PATH F1_GRUPPO_DB
 poetry install
 poetry run python manage.py migrate --settings=config.settings_tunnel
-poetry run python manage.py giocatori --settings=config.settings_tunnel aggiungi NOME --gestore
-poetry run python manage.py giocatori --settings=config.settings_tunnel aggiungi AMICO
 poetry run python manage.py giocatori --settings=config.settings_tunnel elenco
 ```
 
-`reimposta NOME` genera una nuova password e chiude le sessioni aperte; `disattiva NOME` toglie l'accesso mantenendo voti e punti. Il primo `aggiungi` crea il gruppo e la stagione se mancano (`--stagione 2027` per sceglierla).
+Per aggiungere un nuovo amico o abilitare un iscritto dello storico, sostituisci `AMICO` con il suo nome utente. Per creare un nuovo account gestore usa anche `--gestore`.
 
-Apri la partita con `poetry run python scripts/run_tunnel.py`. Il comando applica le migrazioni, avvia il server su 127.0.0.1 e il tunnel e stampa l'indirizzo da mandare agli amici. `Ctrl+C` ferma tutto. Usa `.local/cloudflared-phone` se presente, altrimenti `cloudflared` nel PATH (`--cloudflared PERCORSO` per sceglierlo). `--db PERCORSO` o `F1_GRUPPO_DB` cambiano database; i database demo sono rifiutati.
+```bash
+poetry run python manage.py giocatori --settings=config.settings_tunnel aggiungi AMICO
+```
 
-Limiti: chi conosce l'indirizzo vede la pagina di accesso e la protezione è la password; Cloudflare termina HTTPS e vede il traffico; non c'è limite ai tentativi di accesso. Senza un calendario caricato la pagina dei GP mostra «Nessun GP in calendario». Spegni il tunnel quando non serve.
+La password iniziale generata viene mostrata una sola volta. Comunicala in privato al giocatore insieme al suo nome utente. L'iscritto può sostituirla dalla pagina Account (avatar in alto). Il nome utente è fisso per questo MVP e il giocatore conserva l'identità interna con tutti i voti e i punti.
+
+### 2. Avviare il server e condividere il link
+
+```bash
+poetry run python scripts/run_tunnel.py
+```
+
+Lo script applica le migrazioni, avvia Gunicorn su `127.0.0.1`, apre il tunnel e stampa il link da inviare agli amici. Usa `.local/cloudflared-phone` se presente, altrimenti `cloudflared` nel PATH (scaricabile dalle [istruzioni Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)). Puoi indicare un eseguibile esplicitamente con `--cloudflared PERCORSO`.
+
+Apri il link stampato da un secondo dispositivo, preferibilmente un telefono sulla rete mobile, e verifica che compaia la pagina di accesso. Lo script attende la connessione Cloudflare e controlla la risoluzione DNS. Se stampa «Link da verificare», lascia il tunnel attivo e prova il link da rete mobile prima di inviarlo. Se compare HTTP 429 durante l’avvio del tunnel, Cloudflare sta limitando le richieste di creazione: attendi prima di riprovare. Dopo il login controlla calendario, classifica, cambio lingua e pagina Account. Gli indirizzi diretti delle pagine richiedono un account iscritto. Condividi il link e le credenziali iniziali individuali privatamente.
+
+Lascia il terminale aperto durante la prova. Per fermare tutto premi `Ctrl+C` nel terminale. Al riavvio comunica il nuovo link. Il database persiste anche dopo lo spegnimento del PC.
+
+Per collaudare un database alternativo, usa `--db /percorso/collaudo.sqlite3` con account sintetici e attivi. Per i comandi `manage.py` corrispondenti imposta `F1_GRUPPO_DB` allo stesso percorso. Lo script rifiuta i database demo, che contengono credenziali note.
+
+### 3. Recupero dell'accesso e amministrazione
+
+Da un secondo terminale, nel repository e con lo stesso database del server, puoi consultare l'elenco, generare una nuova password per un amico che ha dimenticato la sua o disattivare un account.
+
+```bash
+poetry run python manage.py giocatori --settings=config.settings_tunnel elenco
+poetry run python manage.py giocatori --settings=config.settings_tunnel reimposta AMICO
+poetry run python manage.py giocatori --settings=config.settings_tunnel disattiva AMICO
+```
+
+La password precedente è conservata soltanto sotto forma di hash, quindi non è leggibile dal database. `reimposta` stampa una nuova password e invalida le sessioni precedenti del giocatore. I voti e i punti rimangono associati alla sua identità. `disattiva` impedisce ulteriori accessi preservando lo storico.
+
+### 4. Limiti della prova e hosting successivo
+
+Chi conosce l'URL può raggiungere il login. Il tunnel limita gli invii al login a 12 per indirizzo IP in 60 secondi. Cloudflare termina la connessione HTTPS e inoltra il traffico a questo PC. Se il calendario è vuoto, prepara la stagione come descritto sopra. Spegni il tunnel quando non serve.
+
+Dopo l'MVP, un Cloudflare Tunnel con un nome stabile consentirà di mantenere lo stesso indirizzo. Per avere il gioco sempre disponibile occorre inoltre far girare Django e il database su una macchina sempre raggiungibile. I Quick Tunnel sono destinati a prove temporanee ([documentazione Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)).

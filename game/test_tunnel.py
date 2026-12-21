@@ -3,6 +3,7 @@ import importlib.util
 import os
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -15,6 +16,7 @@ from django.core.management.base import CommandError
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from game.models import League, Membership, Season
+from game.tunnel_login import MAX_ATTEMPTS, retry_after
 
 HOST = 'prova-tunnel-finto.trycloudflare.com'
 PROJECT = Path(settings.BASE_DIR)
@@ -25,7 +27,7 @@ def tunnel_settings(**env):
     base = {'F1_TUNNEL_HOST': HOST, 'F1_GRUPPO_DB': '/tmp/gruppo-prova-non-creato.sqlite3'}
     base.update(env)
     clean = {k: v for k, v in os.environ.items()
-             if k not in ('F1_TUNNEL_HOST', 'F1_GRUPPO_DB', 'DEMO_SQLITE_PATH')}
+             if k not in ('F1_TUNNEL_HOST', 'F1_GRUPPO_DB', 'F1_TUNNEL_STATE_DIR', 'DEMO_SQLITE_PATH')}
     clean.update({k: v for k, v in base.items() if v is not None})
     with mock.patch.dict(os.environ, clean, clear=True):
         import config.settings_tunnel as module
@@ -44,13 +46,16 @@ SECURITY_NAMES = [
     'DEBUG', 'ALLOWED_HOSTS', 'CSRF_TRUSTED_ORIGINS', 'SECURE_PROXY_SSL_HEADER',
     'SECURE_SSL_REDIRECT', 'SESSION_COOKIE_SECURE', 'CSRF_COOKIE_SECURE',
     'SECURE_HSTS_SECONDS', 'SECURE_HSTS_INCLUDE_SUBDOMAINS',
+    'LANGUAGE_COOKIE_SECURE', 'MIDDLEWARE',
 ]
 
 
 class TunnelSettingsTests(TestCase):
     def setUp(self):
-        self.module = tunnel_settings()
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.module = tunnel_settings(F1_TUNNEL_STATE_DIR=directory)
         self.secure = override_settings(
+            TUNNEL_LOGIN_DB=self.module.TUNNEL_LOGIN_DB,
             **{name: getattr(self.module, name) for name in SECURITY_NAMES})
         self.secure.enable()
         self.addCleanup(self.secure.disable)
@@ -61,6 +66,7 @@ class TunnelSettingsTests(TestCase):
         self.assertEqual(module.ALLOWED_HOSTS, [HOST])
         self.assertEqual(module.CSRF_TRUSTED_ORIGINS, [f'https://{HOST}'])
         self.assertTrue(module.SESSION_COOKIE_SECURE and module.CSRF_COOKIE_SECURE)
+        self.assertTrue(module.LANGUAGE_COOKIE_SECURE)
         self.assertTrue(module.SECURE_SSL_REDIRECT)
         self.assertEqual(module.SECURE_PROXY_SSL_HEADER, ('HTTP_X_FORWARDED_PROTO', 'https'))
         self.assertEqual(Path(module.DATABASES['default']['NAME']).name,
@@ -108,6 +114,15 @@ class TunnelSettingsTests(TestCase):
         self.assertIn('Strict-Transport-Security', response)
         self.assertTrue(response.cookies['csrftoken']['secure'])
 
+    @mock.patch('game.tunnel_login.retry_after', return_value=30)
+    def test_tunnel_respects_language_cookie_for_limit_message(self, limit):
+        headers = {'HTTP_HOST': HOST, 'HTTP_X_FORWARDED_PROTO': 'https'}
+        response = self.client.post('/lingua/', {'language': 'en', 'next': '/login/'}, **headers)
+        self.assertTrue(response.cookies[settings.LANGUAGE_COOKIE_NAME]['secure'])
+        limit.assert_not_called()
+        response = self.client.post('/login/', **headers)
+        self.assertContains(response, 'Too many sign-in attempts', status_code=429)
+
     def test_login_with_csrf_over_tunnel(self):
         user = get_user_model().objects.create_user('carla', password='una-password-lunga-9')
         Membership.objects.create(user=user, league=League.objects.create(name='G'))
@@ -129,6 +144,49 @@ class TunnelSettingsTests(TestCase):
             'csrfmiddlewaretoken': other.cookies['csrftoken'].value,
         }, HTTP_ORIGIN='https://evil.example.com', **headers)
         self.assertEqual(response.status_code, 403)
+
+    @mock.patch('game.tunnel_login.time')
+    def test_limit_is_shared_by_clients_at_same_ip_and_expires(self, clock):
+        clock.return_value = 100
+        headers = {'HTTP_HOST': HOST, 'HTTP_X_FORWARDED_PROTO': 'https',
+                   'HTTP_CF_CONNECTING_IP': '192.0.2.4'}
+        for _ in range(12):
+            self.assertEqual(self.client.post('/login/', **headers).status_code, 200)
+        clock.return_value = 115
+        blocked = Client().post('/login/', HTTP_X_FORWARDED_FOR='192.0.2.8', **headers)
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(blocked['Retry-After'], '45')
+        self.assertIn('no-store', blocked['Cache-Control'])
+        self.assertEqual(self.client.get('/login/', **headers).status_code, 200)
+        other = {**headers, 'HTTP_CF_CONNECTING_IP': '192.0.2.9'}
+        self.assertEqual(self.client.post('/login/', **other).status_code, 200)
+        clock.return_value = 160
+        self.assertEqual(self.client.post('/login/', **headers).status_code, 200)
+
+    @mock.patch('game.tunnel_login.retry_after', return_value=0)
+    def test_only_local_proxy_can_supply_client_ip(self, limit):
+        headers = {'HTTP_HOST': HOST, 'HTTP_X_FORWARDED_PROTO': 'https'}
+        for peer, header, expected in (
+            ('127.0.0.1', '2001:0db8::1', '2001:db8::1'),
+            ('127.0.0.1', 'invalid', '127.0.0.1'),
+            ('192.0.2.5', '192.0.2.6', '192.0.2.5'),
+        ):
+            self.client.post('/login/', REMOTE_ADDR=peer, HTTP_CF_CONNECTING_IP=header, **headers)
+            limit.assert_called_with(expected)
+
+    def test_concurrent_requests_share_a_single_limit(self):
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(retry_after, ['192.0.2.2'] * (MAX_ATTEMPTS + 8)))
+        self.assertEqual(results.count(0), MAX_ATTEMPTS)
+        self.assertNotIn(b'192.0.2.2', settings.TUNNEL_LOGIN_DB.read_bytes())
+
+    def test_unavailable_limit_blocks_login_without_affecting_other_views(self):
+        headers = {'HTTP_HOST': HOST, 'HTTP_X_FORWARDED_PROTO': 'https'}
+        with self.settings(TUNNEL_LOGIN_DB=settings.TUNNEL_LOGIN_DB.parent):
+            result = self.client.post('/login/', **headers)
+            self.assertEqual(result.status_code, 503)
+            self.assertIn('Retry-After', result)
+            self.assertEqual(self.client.post('/logout/', **headers).status_code, 302)
 
 
 class StaticFilesTests(SimpleTestCase):
@@ -236,11 +294,16 @@ class GiocatoriCommandTests(TestCase):
         self.assertNotEqual(first, second)
         again = self.run_command('aggiungi', 'carla')
         self.assertNotIn('mostrata solo ora', again)
+        self.assertTrue(self.client.login(username='carla', password=first))
         new = self.password(self.run_command('reimposta', 'carla'))
         self.assertNotEqual(new, first)
         user = get_user_model().objects.get(username='carla')
         self.assertFalse(user.check_password(first))
         self.assertTrue(user.check_password(new))
+        self.assertNotIn(new, user.password)
+        self.assertNotIn(first, self.run_command('elenco'))
+        self.assertNotIn(new, self.run_command('elenco'))
+        self.assertRedirects(self.client.get('/account/'), '/login/?next=/account/')
 
     def test_list_without_passwords_and_deactivate(self):
         password = self.password(self.run_command('aggiungi', 'carla', '--gestore'))
@@ -317,10 +380,51 @@ class RunTunnelScriptTests(SimpleTestCase):
         self.assertEqual(self.script.tunnel_host(log), 'brave-lion-river-42.trycloudflare.com')
         self.assertIsNone(self.script.tunnel_host('https://api.trycloudflare.com/tunnel'))
 
+    def test_waits_for_connection_after_url_and_accepts_pidfile_or_log(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        log, pidfile = work / 'log', work / 'pid'
+        tunnel = mock.Mock()
+        tunnel.poll.return_value = None
+        log.write_text(f'https://{HOST}/')
+        with self.assertRaisesRegex(RuntimeError, 'entro 0 secondi'):
+            self.script.wait_for_tunnel(tunnel, log, pidfile, 0)
+        with mock.patch.object(self.script.time, 'sleep', side_effect=lambda _: pidfile.touch()):
+            self.assertEqual(self.script.wait_for_tunnel(tunnel, log, pidfile, 2), HOST)
+        log.write_text(f'https://{HOST}/\nINF Registered tunnel connection')
+        self.assertEqual(self.script.wait_for_tunnel(tunnel, log, work / 'missing', 0), HOST)
+
+    def test_cloudflare_429_stops_tunnel_without_announcing_link(self):
+        tunnel = mock.Mock()
+        tunnel.poll.return_value = None
+
+        def fake_cloudflared(command, *, stdout, **kwargs):
+            stdout.write('ERR failed to request quick Tunnel: status code: 429\n')
+            stdout.flush()
+            return tunnel
+
+        with mock.patch.object(self.script.socket, 'socket'), \
+                mock.patch.object(self.script.subprocess, 'Popen', side_effect=fake_cloudflared) as popen, \
+                mock.patch('sys.stderr', new_callable=StringIO) as err, \
+                mock.patch('sys.stdout', new_callable=StringIO) as out:
+            code = self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake')
+        self.assertEqual(code, 2)
+        self.assertIn('HTTP 429', err.getvalue())
+        self.assertNotIn('Link di invito', out.getvalue())
+        popen.assert_called_once()
+        tunnel.terminate.assert_called_once()
+        tunnel.wait.assert_called_once()
+
+    def test_dns_check_is_bounded_and_recovers(self):
+        with mock.patch.object(self.script.socket, 'getaddrinfo', side_effect=OSError):
+            self.assertFalse(self.script.dns_ready(HOST, timeout=0.01))
+        with mock.patch.object(self.script.socket, 'getaddrinfo', return_value=[mock.sentinel.address]):
+            self.assertTrue(self.script.dns_ready(HOST, timeout=1))
+
     def test_server_listens_only_on_inherited_local_socket(self):
         command = self.script.server_command(7, 2)
         self.assertIn('fd://7', command)
         self.assertEqual(command[-1], 'config.wsgi_tunnel:application')
-        env = self.script.server_env(HOST, Path('/tmp/g.sqlite3'))
+        env = self.script.server_env(HOST, Path('/tmp/g.sqlite3'), Path('/tmp/f1-session'))
         self.assertEqual(env['DJANGO_SETTINGS_MODULE'], 'config.settings_tunnel')
         self.assertEqual(env['F1_TUNNEL_HOST'], HOST)
+        self.assertEqual(env['F1_TUNNEL_STATE_DIR'], '/tmp/f1-session')

@@ -1,11 +1,12 @@
 {% extends 'game/base.html' %}
-{% block title %}Nessun GP in calendario · F1 tra amici{% endblock %}
+{% load i18n %}
+{% block title %}{% translate 'Nessun GP in calendario' %} · {% translate 'F1 tra amici' %}{% endblock %}
 {% block content %}
   <header class="asphalt race-banner">
     <div class="race-info">
-      {% if season %}<div class="eyebrow">Stagione {{ season.year }}</div>{% endif %}
-      <h1>Nessun GP in calendario</h1>
-      <p>Potrai fare i tuoi pronostici quando saranno disponibili i Gran Premi.</p>
+      {% if season %}<div class="eyebrow">{% translate 'Stagione' %} {{ season.year }}</div>{% endif %}
+      <h1>{% translate 'Nessun GP in calendario' %}</h1>
+      <p>{% translate 'Potrai fare i tuoi pronostici quando saranno disponibili i Gran Premi.' %}</p>
     </div>
   </header>
 {% endblock %}
