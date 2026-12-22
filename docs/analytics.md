@@ -16,11 +16,11 @@ La prima versione mostra grafici fissi per un solo gruppo privato predefinito. I
 
 Nei grafici compare solo chi ha almeno un pronostico in una sessione chiusa della stagione: un iscritto che non ha mai votato (per esempio il gestore) resta in classifica ma non nei grafici, e al posto della propria precisione vede «Nessun pronostico in questa stagione». Per precisione, partecipazione e scelte contano le occasioni valide con esito ufficiale dall’inizio della stagione, anche per chi si iscrive a stagione iniziata. Un’assenza riduce solo la partecipazione. Un errore riduce la precisione. Separare le sessioni in attesa ed escludere quelle annullate. Non divulgare voti o tempi di invio prima della chiusura. Il Versus mostra le liste dei piloti basandosi solo sui dati già pubblici.
 
-## Attribuzione dei punti ai piloti · proposta
+## Attribuzione dei punti ai piloti
 
-Ogni posizione esatta assegna al pilota scelto 5 punti per la pole Q3 valida, 2 per P1, 3 per P2 e 4 per P3. Con il podio interamente esatto, dividere i 6 punti aggiuntivi in parti uguali tra i tre piloti. Se è esatta anche la pole, attribuire gli ultimi 5 punti al poleman. Si ottengono così 15 punti per il podio completo e 25 complessivi con la pole. La ripartizione serve solo all’analisi.
+Ogni posizione esatta assegna al pilota scelto 5 punti per la pole Q3 valida, 2 per P1, 3 per P2 e 4 per P3. Con il podio interamente esatto, dividere i 6 punti aggiuntivi in parti uguali tra i tre piloti. Se è esatta anche la pole, attribuire gli ultimi 5 punti del bonus weekend così: 2 al poleman e 1 a ciascuna delle tre posizioni del podio. Se lo stesso pilota è scelto per pole e podio, somma entrambe le quote. Si ottengono così 15 punti per il podio completo e 25 complessivi con la pole. La ripartizione serve solo all’analisi.
 
-**Esempio.** Anna indovina la pole di NOR e il podio NOR, LEC, VER. NOR genera 10 punti per la pole e 4 per la vittoria, LEC 5 e VER 6. Il totale di Anna è 14 + 5 + 6 = 25. La coppia Anna–NOR vale 14 punti su due scelte.
+**Esempio.** Anna indovina la pole di NOR e il podio NOR, LEC, VER. NOR genera 7 punti per la pole e 5 per la vittoria, LEC 6 e VER 7. Il totale di Anna è 12 + 6 + 7 = 25. La coppia Anna–NOR vale 12 punti su due scelte.
 
 ## Classifica
 
@@ -30,8 +30,11 @@ Colonne Pole e Gara con i soli punti base, Bonus con podio perfetto e weekend pe
 
 - **Punti cumulati** — Colore stabile per giocatore secondo l'ordine di iscrizione, palette verificata per contrasto e daltonismo; la propria linea è più spessa e in primo piano. La legenda permette di nascondere e mostrare le linee ("Mostra tutti").
 - **Per scelta** — In «Punti per pilota» e «Migliori amici» un interruttore mostra la media punti/scelte con una cifra decimale, sempre accanto al numero di scelte. Ordine: media, poi scelte, poi cognome. In Migliori amici ogni giocatore mostra il pilota con la media più alta; righe ordinate per media, poi scelte, poi nome.
+- **Hit rate** — In «Punti per pilota» e «Migliori amici», 100 × tick ottenuti / numero di scelte valutate. Un tick per un centro esatto e un solo tick aggiuntivo se la scelta contribuisce ad almeno un bonus, anche quando contribuisce a entrambi. Due tick per una scelta valgono 200%; una scelta esatta senza bonus vale 100%. Una pole e una P1 perfette dello stesso pilota in un weekend perfetto valgono 4 tick su 2 scelte (200%). Scelte di sessioni aperte, annullate o in attesa di risultato escluse. Le barre sono normalizzate al 100% rispetto all’Hit rate più alto visualizzato; le percentuali numeriche restano effettive e possono superare il 100%. Nei Migliori amici si seleziona per ogni giocatore il pilota con l’Hit rate più alto; in caso di parità più scelte, poi cognome. Le righe sono ordinate per Hit rate, scelte e nome del giocatore, con posizione condivisa a pari Hit rate.
 - **Classifica** — Oro, argento e bronzo per le posizioni 1–3, stessa medaglia a pari merito, nessuna medaglia a 0 punti. Colonne ordinabili. Nei punti per weekend i giocatori sono ordinati per punti del weekend, a parità per nome.
 - **Pronostici della lega** — Dopo la riga del risultato compare la riga di chi guarda, evidenziata.
+
+Le definizioni delle metriche della dashboard sono raccolte nel menu «Come leggere le statistiche»; valori, stato dei dati e partecipazione rimangono visibili nelle schede.
 
 ## Anticipo del voto
 

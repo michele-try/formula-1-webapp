@@ -2,10 +2,38 @@
 {% load static %}
 {% load i18n %}
 {% block title %}{% translate 'Statistiche' %} · {% translate 'F1 tra amici' %}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=stats-guide">{% endblock %}
 {% block content %}
-<div class="eyebrow">{% translate member.league.name %} · {{ season.year }}</div>
-<h1>{% translate 'Statistiche' %}</h1>
+<div class="eyebrow">{% translate member.league.name %} · {{ season.selector }}</div>
+<div class="section-head stats-header">
+  <h1>{% translate 'Statistiche' %}</h1>
+  <details class="rules stats-guide">
+    <summary>{% translate 'Come leggere le statistiche' %}</summary>
+    <div class="card" role="region" aria-labelledby="stats-guide-title" tabindex="0">
+      <h2 id="stats-guide-title">{% translate 'Come leggere le statistiche' %}</h2>
+      <h3>{% translate 'Punti cumulati' %}</h3>
+      <p>{% translate 'Somma progressiva dei punti ufficiali per Gran Premio.' %}</p>
+      <h3>{% translate 'La tua precisione' %}</h3>
+      <p>{% translate 'La precisione è il rapporto tra posizioni esatte e posizioni pronosticate. La partecipazione è il rapporto tra occasioni giocate e occasioni disponibili.' %}</p>
+      <p>{% translate 'Le posizioni lasciate vuote contano solo per la partecipazione.' %}</p>
+      <p>{% translate 'Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale.' %}</p>
+      <h3>{% translate 'Anticipo del voto' %}</h3>
+      <p>{% translate 'Conta l’ultimo salvataggio prima della chiusura. Il limite superiore è incluso.' %}</p>
+      <p>{% translate 'A Monaco pole e podio contano una volta.' %}</p>
+      <h3>{% translate 'Piloti più scelti' %}</h3>
+      <p>{% translate 'Una scelta per ogni posizione con esito ufficiale.' %}</p>
+      <h3>{% translate 'Punti per pilota' %}</h3>
+      <p>{% translate 'Il bonus podio vale 2 punti per ciascuna posizione. Il bonus weekend vale 2 punti per la pole e 1 punto per ciascuna posizione del podio.' %}</p>
+      <p>{% translate 'Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte.' %}</p>
+      <p>{% translate 'Un tick per ogni scelta esatta e un solo tick aggiuntivo se contribuisce ad almeno un bonus. Hit rate = tick / scelte valutate × 100. Il valore può arrivare al 200%.' %}</p>
+      <p>{% translate 'Le barre sono proporzionali al valore più alto osservato nella rispettiva vista.' %}</p>
+      <h3>{% translate 'Migliori amici' %}</h3>
+      <p>{% translate 'Per ogni giocatore il pilota con cui ha guadagnato più punti. A pari punti vale il pilota scelto più volte, poi il cognome in ordine alfabetico.' %}</p>
+      <p>{% translate 'Per ogni giocatore il pilota con più punti per scelta. A pari media vale il pilota scelto più volte, poi il cognome; le righe seguono la media, poi le scelte. Con poche scelte la media cambia molto: guarda anche la colonna Scelte.' %}</p>
+      <p>{% translate 'Per ogni giocatore il pilota con l’Hit rate più alto (tick divisi per scelte valutate). Il valore può arrivare al 200% grazie al tick bonus. A pari tasso vale il pilota scelto più volte, poi il cognome; le righe seguono il tasso, poi le scelte.' %}</p>
+    </div>
+  </details>
+</div>
 <p class="stats-note">{{ official_count }} {% if official_count == 1 %}{% translate 'sessione ufficiale' %}{% else %}{% translate 'sessioni ufficiali' %}{% endif %} · {{ pending }} {% translate 'in attesa di risultato' %}{% if cancelled_count %} · {{ cancelled_count }} {% if cancelled_count == 1 %}{% translate 'annullata' %}{% else %}{% translate 'annullate' %}{% endif %}{% translate ', fuori dalle statistiche' %}{% endif %}</p>
 <div class="stats-grid">
   <section class="card stats-wide">
@@ -50,7 +78,7 @@
     <h2>{% translate 'La tua precisione' %}</h2>
     {% if versus_options %}
     <form class="versus-form" method="get" action="{% url 'dashboard' %}#precisione" data-versus>
-      <input type="hidden" name="stagione" value="{{ season.year }}">
+      <input type="hidden" name="stagione" value="{{ season.selector }}">
       <label for="versus-select">{% translate 'Confronta con' %}</label>
       <select id="versus-select" name="versus">
         <option value="">{% translate 'Nessuno' %}</option>
@@ -65,9 +93,7 @@
       <span class="vs-key-item vs-other" style="--series:{{ versus.color }}">{{ versus.name }}{% if voted %}{% translate ', sopra in trasparenza' %}{% endif %}</span>
     </p>
     {% endif %}
-    {% if voted %}
-    <p class="stats-note">{% translate 'Le posizioni lasciate vuote contano solo per la partecipazione.' %}</p>
-    {% else %}
+    {% if not voted %}
     <p class="stats-note"><strong>{% translate 'Nessun pronostico in questa stagione.' %}</strong> {% translate 'Precisione e partecipazione appariranno dal primo voto chiuso.' %}</p>
     {% endif %}
     {% if voted or versus %}
@@ -77,12 +103,12 @@
       <strong>{{ item.label }}</strong>
       <div class="stat-bar stat-bar-vs" aria-hidden="true">{% if voted %}<span class="vs-me" style="width:{{ item.rate|default:0 }}%;--series:{{ my_color }}"></span>{% endif %}<span class="vs-other" style="width:{{ item.other.rate|default:0 }}%;--series:{{ versus.color }}"></span></div>
       <dl class="vs-values">
-        {% if voted %}<div class="vs-me" style="--series:{{ my_color }}"><dt>{% translate 'Tu' %}</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} {% translate 'centri' %} · <b>{{ item.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.played }}/{{ item.chances }} {% translate 'giocate' %}</dd></div>{% endif %}
-        <div class="vs-other" style="--series:{{ versus.color }}"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} {% translate 'centri' %} · <b>{{ item.other.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.other.played }}/{{ item.other.chances }} {% translate 'giocate' %}</dd></div>
+        {% if voted %}<div class="vs-me" style="--series:{{ my_color }}"><dt>{% translate 'Tu' %}</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} · <b>{{ item.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.played }}/{{ item.chances }} {% translate 'giocate' %}</dd></div>{% endif %}
+        <div class="vs-other" style="--series:{{ versus.color }}"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} · <b>{{ item.other.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.other.played }}/{{ item.other.chances }} {% translate 'giocate' %}</dd></div>
       </dl>
       {% else %}
       <div><strong>{{ item.label }}</strong>
-        {% if item.played %}<span>{{ item.hits }}/{{ item.played }} {% translate 'centri' %} · <b>{{ item.rate }}%</b></span>
+        {% if item.played %}<span>{{ item.hits }}/{{ item.played }} · <b>{{ item.rate }}%</b></span>
         {% else %}<span>{% translate 'Nessun dato' %}</span>{% endif %}
       </div>
       <div class="stat-bar"><span style="width:{{ item.rate|default:0 }}%"></span></div>
@@ -93,7 +119,6 @@
     {% endif %}
     {% if versus %}
     <h3>{% translate 'Piloti scelti a confronto' %}</h3>
-    <p class="stats-note">{% translate 'Numero di scelte pubbliche nelle sessioni chiuse con esito ufficiale.' %}</p>
     {% if versus_drivers %}
     <div class="stats-table">
       <table aria-label="{% translate 'Confronto delle scelte pubbliche per pilota' %}">
@@ -116,7 +141,7 @@
 
   <section class="card">
     <h2>{% translate 'Anticipo del voto' %}</h2>
-    <p class="stats-note">{% translate 'Orario noto per' %} {{ timed }}/{{ sent }} {% translate 'invii chiusi. A Monaco pole e podio contano una volta.' %}</p>
+    <p class="stats-note">{% translate 'Orario noto per' %} {{ timed }}/{{ sent }} {% translate 'invii chiusi' %}</p>
     {% if timed %}
     <div class="plot-key" data-legend="anticipo" data-show-all="{% translate 'Mostra tutti' %}" data-legend-label="{% translate 'Giocatori nel grafico: premi un nome per nascondere o mostrare il suo profilo' %}">
       {% for p in profiles %}{% if p.timed %}
@@ -136,7 +161,6 @@
     </div>
     <details class="stats-table">
       <summary>{% translate 'Percentuali per fascia' %}</summary>
-      <p class="stats-note">{% translate 'Conta l’ultimo salvataggio prima della chiusura. Il limite superiore è incluso.' %}</p>
       <table>
         <thead><tr><th>{% translate 'Giocatore' %}</th>{% for band in bands %}<th>{{ band }}</th>{% endfor %}</tr></thead>
         <tbody>
@@ -155,7 +179,6 @@
 
   <section class="card">
     <h2>{% translate 'Piloti più scelti' %}</h2>
-    <p class="stats-note">{% translate 'Una scelta per ogni posizione con esito ufficiale.' %}</p>
     {% for pilot in popular %}
     <div class="stat-metric">
       <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><b>{{ pilot.votes }}</b></div>
@@ -165,12 +188,12 @@
   </section>
   <section class="card mode-card">
     <h2>{% translate 'Punti per pilota' %}</h2>
-    <p class="stats-note">{% translate 'Il bonus podio si divide in tre. Il bonus weekend va al poleman.' %}</p>
     {% if productive %}
     <fieldset class="mode-switch">
       <legend>{% translate 'Mostra' %}</legend>
       <input type="radio" name="vista-piloti" id="vista-piloti-totali" value="totali" checked><label for="vista-piloti-totali">{% translate 'Totali' %}</label>
       <input type="radio" name="vista-piloti" id="vista-piloti-media" value="media"><label for="vista-piloti-media">{% translate 'Per scelta' %}</label>
+      <input type="radio" name="vista-piloti" id="vista-piloti-hit-rate" value="hit-rate"><label for="vista-piloti-hit-rate">Hit rate</label>
     </fieldset>
     <div class="mode-total">
       {% for pilot in productive %}
@@ -181,10 +204,17 @@
       {% endfor %}
     </div>
     <div class="mode-avg">
-      <p class="stats-note">{% translate 'Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte.' %}</p>
       {% for pilot in productive_avg %}
       <div class="stat-metric">
-        <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><span><b>{{ pilot.avg|floatformat:1 }} {% translate 'pt per scelta' %}</b> · {{ pilot.points }} {% translate 'pt /' %} {{ pilot.votes }} {% if pilot.votes == 1 %}{% translate 'scelta' %}{% else %}{% translate 'scelte' %}{% endif %}</span></div>
+        <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><span><b>{{ pilot.avg|floatformat:1 }} {% translate 'pt per scelta' %}</b></span></div>
+        <div class="stat-bar"><span style="width:{{ pilot.width }}%"></span></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="mode-hit-rate">
+      {% for pilot in productive_hit %}
+      <div class="stat-metric">
+        <div><strong><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></strong><span><b>{{ pilot.hit_rate|floatformat:1 }}%</b></span></div>
         <div class="stat-bar"><span style="width:{{ pilot.width }}%"></span></div>
       </div>
       {% endfor %}
@@ -199,9 +229,9 @@
       <legend>{% translate 'Mostra' %}</legend>
       <input type="radio" name="vista-amici" id="vista-amici-totali" value="totali" checked><label for="vista-amici-totali">{% translate 'Totali' %}</label>
       <input type="radio" name="vista-amici" id="vista-amici-media" value="media"><label for="vista-amici-media">{% translate 'Per scelta' %}</label>
+      <input type="radio" name="vista-amici" id="vista-amici-hit-rate" value="hit-rate"><label for="vista-amici-hit-rate">Hit rate</label>
     </fieldset>
     <div class="mode-total">
-      <p class="stats-note">{% translate 'Per ogni giocatore il pilota con cui ha guadagnato più punti. A pari punti vale il pilota scelto più volte, poi il cognome in ordine alfabetico.' %}</p>
       <table>
         <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Pilota' %}</th><th>{% translate 'Scelte' %}</th><th>{% translate 'Punti' %}</th></tr></thead>
         <tbody>
@@ -216,7 +246,6 @@
       </table>
     </div>
     <div class="mode-avg">
-      <p class="stats-note">{% translate 'Per ogni giocatore il pilota con più punti per scelta. A pari media vale il pilota scelto più volte, poi il cognome; le righe seguono la media, poi le scelte. Con poche scelte la media cambia molto: guarda anche la colonna Scelte.' %}</p>
       <table>
         <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Pilota' %}</th><th>{% translate 'Scelte' %}</th><th>{% translate 'Punti' %}</th><th>{% translate 'Per scelta' %}</th></tr></thead>
         <tbody>
@@ -230,10 +259,38 @@
         </tbody>
       </table>
     </div>
+    <div class="mode-hit-rate">
+      <table>
+        <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Pilota' %}</th><th>{% translate 'Scelte' %}</th><th>{% translate 'Tick / scelte' %}</th><th>Hit rate</th></tr></thead>
+        <tbody>
+          {% for pair in best_friends_hit %}
+          <tr{% if pair.me or pair.rank == 1 %} class="{% if pair.me %}personal {% endif %}{% if pair.rank == 1 %}leader{% endif %}"{% endif %}>
+            <td>{{ pair.rank }}{% if lang == 'it' %}°{% endif %}</td><th scope="row">{{ pair.name }}</th>
+            <td><span class="pilot"><span class="swatch" style="--team:{{ pair.color }}" aria-hidden="true"></span>{{ pair.surname }} <span class="pilot-code">{{ pair.code }}</span></span></td>
+            <td>{{ pair.votes }}</td><td>{{ pair.ticks }} / {{ pair.votes }}</td><td><strong>{{ pair.hit_rate|floatformat:1 }}%</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {% else %}<p class="stats-note">{% translate 'Nessuna coppia valutata.' %}</p>{% endif %}
-    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.year }}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
+    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.selector }}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}" defer></script>
 <script src="{% static 'game/versus.js' %}" defer></script>
+<script>
+  (() => {
+    const guide = document.querySelector(".stats-guide");
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && guide.open) {
+        guide.open = false;
+        guide.querySelector("summary").focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!guide.contains(event.target)) guide.open = false;
+    });
+  })();
+</script>
 {% endblock %}

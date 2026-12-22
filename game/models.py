@@ -24,8 +24,14 @@ def surname_from(full_name, fallback):
 
 
 class Season(m.Model):
-    year = m.PositiveSmallIntegerField(unique=True)
+    year = m.PositiveSmallIntegerField(null=True, blank=True, unique=True)
+    # Identificatore delle stagioni di prova indipendenti dall’anno.
+    key = m.SlugField(max_length=60, unique=True, null=True, blank=True)
     archived = m.BooleanField(default=False)
+
+    @property
+    def selector(self):
+        return self.key or str(self.year)
 
 
 class Weekend(m.Model):
@@ -46,14 +52,26 @@ class VotingWindow(m.Model):
     closed_at = m.DateTimeField(null=True)
 
     @property
+    def manual(self):
+        return self.opens_at is not None and self.closes_at is None
+
+    @property
     def deadline(self):
         return self.closed_at or self.closes_at
+
+    def is_open_at(self, now):
+        return (
+            self.opens_at is not None and self.opens_at <= now
+            and (self.deadline is None or now < self.deadline)
+        )
 
     class Meta:
         constraints = [
             m.CheckConstraint(condition=(
                 m.Q(opens_at__isnull=True, closes_at__isnull=True, closed_at__isnull=True)
                 | m.Q(opens_at__isnull=False, closes_at__isnull=False, opens_at__lt=m.F('closes_at'))
+                | (m.Q(opens_at__isnull=False, closes_at__isnull=True)
+                   & (m.Q(closed_at__isnull=True) | m.Q(closed_at__gte=m.F('opens_at'))))
             ), name='valid_window')
         ]
 

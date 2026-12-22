@@ -927,3 +927,69 @@ msgstr "The official race result after penalties counts. P1 earns <b>2 points</b
 msgid "Il podio esatto vale in tutto <b>15 punti</b>. Se indovini anche la pole arrivi a <b>25 punti</b> nel weekend."
 msgstr "A perfect podium earns a total of <b>15 points</b>. Get pole right too and you earn <b>25 points</b> for the weekend."
 
+
+msgid "Chiusura manuale del gestore"
+msgstr "Manager closes voting manually"
+
+msgid "fino alla chiusura manuale"
+msgstr "until manual closure"
+
+msgid "Voto chiuso · scelte segrete fino alla chiusura manuale"
+msgstr "Voting closed · picks secret until manual closure"
+
+msgid "Il ripristino riapre il voto."
+msgstr "Restoring reopens voting."
+
+msgid "Il bonus podio vale 2 punti per ciascuna posizione. Il bonus weekend vale 2 punti per la pole e 1 punto per ciascuna posizione del podio."
+msgstr "The podium bonus gives 2 points per position. The weekend bonus gives 2 points for pole and 1 point per podium position."
+
+msgid "Ogni posizione esatta vale al pilota scelto i suoi punti (pole 5, P1 2, P2 3, P3 4). Il bonus podio vale 2 punti per ciascuna posizione. Il bonus weekend vale 2 punti per la pole e 1 punto per ciascuna posizione del podio."
+msgstr "Each correct pick earns the driver its points (pole 5, P1 2, P2 3, P3 4). The podium bonus gives 2 points per position. The weekend bonus gives 2 points for pole and 1 point per podium position."
+
+msgid "Stagione di prova"
+msgstr "Test season"
+
+msgid "Cancella la stagione %(name)s"
+msgstr "Delete season %(name)s"
+
+msgid "Confermo la cancellazione definitiva di tutti i GP, pronostici, risultati e punteggi di questa stagione."
+msgstr "I confirm permanent deletion of every GP, prediction, result and score for this season."
+
+msgid "Cancella stagione di prova"
+msgstr "Delete test season"
+
+msgid "Stagione eliminata."
+msgstr "Season deleted."
+
+msgid "Un tick per ogni scelta esatta e un solo tick aggiuntivo se contribuisce ad almeno un bonus. Hit rate = tick / scelte valutate × 100. Scala delle barre: 0–200%."
+msgstr "One tick for each correct pick and only one additional tick if it contributes to at least one bonus. Hit rate = ticks / evaluated picks × 100. Bar scale: 0–200%."
+
+msgid "tick / scelte"
+msgstr "ticks / picks"
+
+msgid "Per ogni giocatore il pilota con l’Hit rate più alto (tick divisi per scelte valutate). Il valore può arrivare al 200% grazie al tick bonus. A pari tasso vale il pilota scelto più volte, poi il cognome; le righe seguono il tasso, poi le scelte."
+msgstr "For each player, the driver with the highest Hit rate (ticks divided by evaluated picks). The rate can reach 200% thanks to the bonus tick. Ties are resolved by more picks, then surname. Rows are ordered by rate, then picks."
+
+msgid "Tick / scelte"
+msgstr "Ticks / picks"
+
+msgid "Come leggere le statistiche"
+msgstr "How to read the statistics"
+
+msgid "Somma progressiva dei punti ufficiali per Gran Premio."
+msgstr "Running total of official points by Grand Prix."
+
+msgid "La precisione è il rapporto tra posizioni esatte e posizioni pronosticate. La partecipazione è il rapporto tra occasioni giocate e occasioni disponibili."
+msgstr "Accuracy is the ratio of correct positions to predicted positions. Participation is the ratio of opportunities played to opportunities available."
+
+msgid "A Monaco pole e podio contano una volta."
+msgstr "At Monaco, pole and podium count as one submission."
+
+msgid "Un tick per ogni scelta esatta e un solo tick aggiuntivo se contribuisce ad almeno un bonus. Hit rate = tick / scelte valutate × 100. Il valore può arrivare al 200%."
+msgstr "One tick for each correct pick and only one additional tick if it contributes to at least one bonus. Hit rate = ticks / evaluated picks × 100. The value can reach 200%."
+
+msgid "Le barre sono proporzionali al valore più alto osservato nella rispettiva vista."
+msgstr "Bars are proportional to the highest observed value in each view."
+
+msgid "invii chiusi"
+msgstr "closed submissions"

@@ -1,5 +1,37 @@
 # Stato corrente
 
+## 21 dicembre 2026 · Reset di compile_test
+
+Il pulsante di Ada ora elimina pronostici, risultati e punteggi e riapre i GP, mantenendo stagione, calendario, sessioni e anagrafiche. Il DB reale non conteneva `compile_test` come indicato dal report precedente: dopo un backup privato il Lead ha ricreato i cinque GP e azzerato la stagione. Verificati 10 voti aperti, 220 iscrizioni sessione-pilota, zero pronostici e risultati. Django check e suite completa: 245 test OK. Dettagli in [docs/status_report.md](docs/status_report.md).
+
+## 21 dicembre 2026 · Dashboard più compatta
+
+Barre Hit rate relative al massimo osservato; etichette media, Hit rate e precisione semplificate. Definizioni raccolte nel menu «Come leggere le statistiche». 33 test analytics, Chromium mobile/desktop e suite finale di 245 test OK; verifica copia reale e aggiornamento tunnel esistente, login/CSS HTTPS 200. [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Hit rate fino al 200%
+
+Denominatore confermato dal proprietario: scelte valutate. Tick bonus aggiuntivo, massimo 200%. Entrambe le statistiche aggiornate; 32 test analytics, Chromium mobile/desktop e suite finale di 244 test OK. Formula e classifica verificate su copia privata, tunnel esistente aggiornato (HTTPS 200). [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Hit rate in Migliori amici
+
+Terzo selettore anche in Migliori amici con tasso per coppia, numero di scelte e tick/occasioni. Test analytics, Chromium e suite di 244 test superati, verificata copia privata e aggiornato tunnel già aperto (HTTPS 200). [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Chiarimento Hit rate
+
+Confermato dal proprietario: 1 tick per centro e al massimo 1 tick bonus per scelta, anche in un weekend perfetto. Denominatore massimo 2 occasioni per scelta, punti invariati. 32 test analytics e suite di 244 test superati, verifiche su copia reale e aggiornamento del tunnel esistente con HTTPS 200. [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Hit rate e cancellazione di prova
+
+Aggiunta la cancellazione atomica delle stagioni di prova da Gestione GP, riservata al gestore e con conferma; nessuna stagione cancellata sul gruppo. Hit rate normalizzato tick/occasioni e bonus weekend 2+1+1+1 nelle statistiche per pilota, totali giocatori invariati. Quattro specialisti effettivi `gpt-6.2-sol`; prove Chromium, QA indipendente e suite di 244 test OK. Copia reale verificata, tunnel esistente aggiornato senza cambiare URL, login HTTPS 200. Definizione del denominatore e perimetro cancellazione adottati in attesa di conferma. [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Riscontro compile_test e tunnel
+
+Menu nativi dei piloti in `compile_test` per aggirare il problema di apertura sul dispositivo del proprietario. Prova indipendente Chromium mobile/desktop OK. Il tunnel già aperto ha recuperato la risoluzione DNS locale, login e JavaScript aggiornato verificati via HTTPS 200. Nessun intervento sul database. Il proprietario ha confermato apertura del menu e salvataggio dopo l’aggiornamento. Django check, 242 test e regressione Chromium permanente superati. [Rapporto di stato](docs/status_report.md).
+
+## 21 dicembre 2026 · Collaudo compile_test
+
+Stagione `compile_test` installata nel database gruppo, con cinque GP, griglia 2027 e dieci votazioni aperte fino alla decisione di Ada. Backup verificato e record originali preservati. Modelli specialistici più piccoli per architettura e QA, tre test indipendenti superati. Check, 41 test mirati e suite finale di 242 test OK; prova Django con configurazione HTTPS/CSRF del tunnel su copia privata OK. Prossimo passo: avviare il tunnel dal PC e provare il gioco con gli amici. Dettagli nel [rapporto di stato](docs/status_report.md).
+
 ## 21 dicembre 2026 · Completamento MVP
 
 Consegnati italiano/inglese con bandiere, nome utente fisso, cambio password e recupero amministrativo, tunnel rapido con verifica connessione e DNS e istruzioni nel README. Il Lead ha integrato frontend, backend e QA reali in parallelo. Verifiche: Django check, nessuna migrazione da creare, 236 test seriali e 43 test mirati successivi superati, collaudi Chromium a 375/1340 px e collaudo HTTPS pubblico riuscito dopo propagazione DNS su database sintetico. Tunnel fermato, database reale intatto. Prossimo passo: prova con gli amici da un telefono fisico e poi decisione sull’hosting stabile. Modelli assegnati, motivazioni ed evidenze nel [rapporto di stato](docs/status_report.md) e nel [report del traguardo](reports/2026-12-21-mvp-lingua-accesso.md).

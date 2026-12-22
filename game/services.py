@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from .models import (
-    Driver, Membership, Pick, Prediction, ResultVersion, Revision, Session, SessionEntry,
+    Driver, Membership, Pick, Prediction, ResultVersion, Revision, Season, Session, SessionEntry,
     SessionResult, SessionScore, VotingWindow, Weekend,
 )
 
@@ -117,7 +117,7 @@ def vote(member, window, data):
             raise ValidationError(gettext('Podio incompleto. Conferma per salvare le posizioni vuote.'))
         choices[session] = picks
     now = timezone.now()
-    if window.opens_at is None or not window.opens_at <= now < window.deadline:
+    if not window.is_open_at(now):
         raise ValidationError(gettext('Votazione non aperta. Nessuna modifica salvata.'))
     for session, picks in choices.items():
         prediction, _ = Prediction.objects.get_or_create(member=member, session=session)
@@ -135,7 +135,7 @@ def vote(member, window, data):
 def close_window(member, window):
     window, _ = lock_window(member, window, manager=True)
     now = timezone.now()
-    if window.opens_at is None or not window.opens_at <= now < window.deadline:
+    if not window.is_open_at(now):
         raise ValidationError(gettext('La finestra non è aperta.'))
     window.closed_at = now
     window.save(update_fields=['closed_at'])
@@ -308,3 +308,22 @@ def recalculate(weekend):
         ))
     SessionScore.objects.filter(prediction__session__weekend=weekend).delete()
     SessionScore.objects.bulk_create(scores)
+
+
+@transaction.atomic
+def reset_season(member, season_id):
+    """Cancella voti e risultati della stagione di prova e riapre le finestre."""
+    season = Season.objects.select_for_update().get(pk=season_id)
+    if season.year is not None or not season.key:
+        raise PermissionDenied
+    list(Weekend.objects.select_for_update().filter(season=season).order_by('pk'))
+    if not Membership.objects.select_for_update().filter(
+        pk=member.pk, manager=True, active=True, historical_only=False,
+        user__is_active=True,
+    ).exists():
+        raise PermissionDenied
+    sessions = Session.objects.filter(weekend__season=season)
+    Prediction.objects.filter(session__in=sessions).delete()
+    ResultVersion.objects.filter(session__in=sessions).delete()
+    windows = VotingWindow.objects.filter(session__in=sessions).distinct()
+    windows.update(closed_at=None)

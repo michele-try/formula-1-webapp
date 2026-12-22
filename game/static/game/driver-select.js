@@ -247,6 +247,10 @@
   }
 
   function init() {
+    // Durante il collaudo il menu del browser resta utilizzabile anche sui
+    // dispositivi che non riescono ad aprire il combobox personalizzato.
+    const calendar = document.querySelector("[data-calendar-season]");
+    if (calendar && calendar.dataset.calendarSeason === "compile_test") return;
     document.querySelectorAll("select[data-driver-select]").forEach(enhance);
   }
 

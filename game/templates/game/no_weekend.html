@@ -4,7 +4,7 @@
 {% block content %}
   <header class="asphalt race-banner">
     <div class="race-info">
-      {% if season %}<div class="eyebrow">{% translate 'Stagione' %} {{ season.year }}</div>{% endif %}
+      {% if season %}<div class="eyebrow">{% translate 'Stagione' %} {{ season.selector }}</div>{% endif %}
       <h1>{% translate 'Nessun GP in calendario' %}</h1>
       <p>{% translate 'Potrai fare i tuoi pronostici quando saranno disponibili i Gran Premi.' %}</p>
     </div>

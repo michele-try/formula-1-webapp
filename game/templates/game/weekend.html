@@ -7,7 +7,7 @@
     <div class="race-info">
       <div class="eyebrow">
         {% if track.flag %}<span class="flag" aria-hidden="true">{{ track.flag }}</span>{% endif %}
-        {% translate 'Stagione' %} {{ season.year }} <span class="slash">/</span> Round {{ weekend.round_no|stringformat:"02d" }}
+        {% translate 'Stagione' %} {{ season.selector }} <span class="slash">/</span> Round {{ weekend.round_no|stringformat:"02d" }}
       </div>
       <h1>{% translate weekend.name %}</h1>
       <p>{{ weekend.circuit }}</p>
@@ -15,7 +15,7 @@
     {% include 'game/track.html' with track=track %}
   </header>
 
-  <nav class="calendar" aria-label="{% translate 'Calendario dei Gran Premi' %}" data-calendar-season="{{ season.year }}">
+  <nav class="calendar" aria-label="{% translate 'Calendario dei Gran Premi' %}" data-calendar-season="{{ season.selector }}">
     {% for gp in weekends %}
       <a href="{% url 'weekend' gp.pk %}" {% if gp.pk == weekend.pk %}aria-current="page"{% endif %}>
         <span>{{ gp.round_no|stringformat:"02d" }}</span> {% translate gp.name %}
@@ -64,14 +64,16 @@
               </span>
             </div>
             <p class="deadline">
-              {% if item.cancelled and not group.is_closed %}
+              {% if group.window.manual and not group.is_closed %}
+                {% if item.cancelled %}{% translate 'Voto chiuso · scelte segrete fino alla chiusura manuale' %}{% else %}{% translate 'Chiusura manuale del gestore' %}{% endif %}
+              {% elif item.cancelled and not group.is_closed %}
                 {% translate 'Voto chiuso · le scelte restano segrete fino al' %} <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>
               {% elif not group.is_open and not group.is_closed %}
                 {% translate 'Apre il' %} <time data-local datetime="{{ group.window.opens_at|date:'c' }}">{{ group.window.opens_at|date:"j M H:i T" }}</time>
               {% else %}
                 {% if group.is_open %}{% translate 'Chiude il' %}{% else %}{% translate 'Chiuso il' %}{% endif %}
                 <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>
-                {% if not group.joint %} · {% if item.session.kind == 'pole' %}Q1{% else %}{% translate 'Giro di formazione' %}{% endif %}{% endif %}
+                {% if not group.joint and not group.window.manual %} · {% if item.session.kind == 'pole' %}Q1{% else %}{% translate 'Giro di formazione' %}{% endif %}{% endif %}
               {% endif %}
             </p>
             {% for warning in item.warnings %}
@@ -178,7 +180,7 @@
                     {% if cell.first %}
                       <td class="group-start locked" colspan="{{ cell.segment.slots|length }}" rowspan="{{ league.span }}">
                         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
-                        {% if cell.segment.kind == 'pole' %}{% translate 'Pole segreta' %}{% else %}{% translate 'Podio segreto' %}{% endif %} {% translate 'fino al' %} <time data-local datetime="{{ cell.segment.deadline|date:'c' }}">{{ cell.segment.deadline|date:"j M H:i T" }}</time>
+                        {% if cell.segment.kind == 'pole' %}{% translate 'Pole segreta' %}{% else %}{% translate 'Podio segreto' %}{% endif %} {% if cell.segment.deadline %}{% translate 'fino al' %} <time data-local datetime="{{ cell.segment.deadline|date:'c' }}">{{ cell.segment.deadline|date:"j M H:i T" }}</time>{% else %}{% translate 'fino alla chiusura manuale' %}{% endif %}
                       </td>
                     {% endif %}
                   {% else %}
@@ -198,7 +200,7 @@
         <p class="secret">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
           {% if group.joint %}{% translate 'Pole e podio restano segreti' %}{% elif group.sessions.0.session.kind == 'pole' %}{% translate 'La pole resta segreta' %}{% else %}{% translate 'Il podio resta segreto' %}{% endif %}
-          {% translate 'fino al' %} <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>.
+          {% if group.window.deadline %}{% translate 'fino al' %} <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>{% else %}{% translate 'fino alla chiusura manuale' %}{% endif %}.
         </p>
       {% endfor %}
     {% endif %}
@@ -233,6 +235,8 @@
                 <h4>{% translate item.session.get_kind_display %} · {% if item.session.kind == 'pole' %}{% translate 'qualifica' %}{% else %}{% translate 'gara' %}{% endif %} {% translate 'annullata' %}</h4>
                 {% if group.is_closed %}
                   <p>{% translate 'Nessun punto per questa sessione e nessun bonus combinato del weekend. Dopo il ripristino il risultato va pubblicato di nuovo.' %}</p>
+                {% elif group.window.manual %}
+                  <p>{% translate 'Voto chiuso · scelte segrete fino alla chiusura manuale' %}. {% translate 'Il ripristino riapre il voto.' %}</p>
                 {% else %}
                   <p>{% translate 'Voto chiuso per questa sessione; le scelte già espresse restano segrete fino al' %} <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>{% translate '. Il ripristino riapre il voto fino alla scadenza.' %}</p>
                 {% endif %}
@@ -389,6 +393,17 @@
               <button type="submit">{% translate 'Salva colore' %}</button>
             </form>
           {% endif %}
+        </section>
+      {% endif %}
+      {% if season.key and season.year == None %}
+        <section class="manage-group" aria-labelledby="gestione-stagione">
+          <h3 id="gestione-stagione">{% translate 'Stagione di prova' %}</h3>
+          <form class="manage-block danger-block" method="post" action="{% url 'reset_season' season.pk %}">
+            {% csrf_token %}
+            <p class="danger-title">{% blocktranslate with name=season.selector %}Reimposta la stagione {{ name }}{% endblocktranslate %}</p>
+            <label class="confirm"><input type="checkbox" name="confirm_reset" value="yes" required> <span>{% translate 'Confermo l’eliminazione di tutti i pronostici, risultati e punteggi. I GP e la stagione saranno riaperti.' %}</span></label>
+            <button type="submit" class="danger">{% translate 'Reimposta stagione di prova' %}</button>
+          </form>
         </section>
       {% endif %}
     </details>

@@ -102,10 +102,15 @@ def _per_choice_order(row):
     return -row['avg'], -row['votes'], row['surname'].casefold(), row['code']
 
 
-def _drivers(players, choices, base, bonuses, pilots):
+def _hit_order(row):
+    return -row['hit_rate'], -row['votes'], row['surname'].casefold(), row['code']
+
+
+def _drivers(players, choices, base, bonuses, pilots, ticks=None):
+    ticks = ticks or Counter()
     drivers, pairs = [], []
     for code in sorted({code for _, code in choices}):
-        driver = dict(pilots[code], votes=0, base=0, bonus=0, points=0)
+        driver = dict(pilots[code], votes=0, base=0, bonus=0, points=0, ticks=0)
         for pk, player in players.items():
             key = pk, code
             if choices[key]:
@@ -113,12 +118,16 @@ def _drivers(players, choices, base, bonuses, pilots):
                 pairs.append(dict(
                     pilots[code], pk=pk, name=player['name'], me=player['me'],
                     votes=choices[key], base=base[key], bonus=bonuses[key], points=points,
+                    ticks=ticks[key],
+                    hit_rate=100 * ticks[key] / choices[key],
                 ))
                 driver['votes'] += choices[key]
                 driver['base'] += base[key]
                 driver['bonus'] += bonuses[key]
                 driver['points'] += points
+                driver['ticks'] += ticks[key]
         driver['avg'] = driver['points'] / driver['votes']
+        driver['hit_rate'] = 100 * driver['ticks'] / driver['votes']
         drivers.append(driver)
     for pair in pairs:
         pair['avg'] = pair['points'] / pair['votes']
@@ -142,12 +151,20 @@ def _drivers(players, choices, base, bonuses, pilots):
         best_avg.values(), key=lambda p: (-p['avg'], -p['votes'], p['name'].casefold(), p['name']),
     )
     _positions(friends_avg, 'avg')
+    best_hit = {}
+    for pair in sorted(pairs, key=_hit_order):
+        best_hit.setdefault(pair['pk'], dict(pair))
+    friends_hit = sorted(
+        best_hit.values(), key=lambda p: (-p['hit_rate'], -p['votes'], p['name'].casefold(), p['name']),
+    )
+    _positions(friends_hit, 'hit_rate')
     # Pagina personale: solo le coppie del giocatore collegato.
     mine = sorted((dict(p) for p in pairs if p['me']), key=_pair_order)
     return {
         'pairs': pairs,
         'best_friends': friends,
         'best_friends_avg': friends_avg,
+        'best_friends_hit': friends_hit,
         'my_drivers': mine,
         'my_totals': {
             field: sum(p[field] for p in mine) for field in ('votes', 'base', 'bonus', 'points')
@@ -155,6 +172,7 @@ def _drivers(players, choices, base, bonuses, pilots):
         'popular': _bars(drivers, 'votes'),
         'productive': _bars(drivers, 'points'),
         'productive_avg': _bars(drivers, 'avg', key=_per_choice_order),
+        'productive_hit': _bars(drivers, 'hit_rate', key=_hit_order),
     }
 
 
@@ -290,7 +308,7 @@ def report(member, season, versus=None):
         pk = revision.prediction.member_id
         session = closed[revision.prediction.session_id]
         when = revision.submitted_at
-        submissions[pk][revision.batch_id] = session.window.deadline - when if when else None
+        submissions[pk][revision.batch_id] = session.window.deadline - when if when and session.window.deadline else None
         votes[pk, session.pk] = revision
     # Ha fatto almeno un pronostico chiuso nella stagione, anche in una sessione annullata.
     voters = {pk for pk, _ in votes}
@@ -311,6 +329,7 @@ def report(member, season, versus=None):
     # dashboard mostra la propria e, su richiesta, quella di un avversario.
     accuracy = {pk: _accuracy() for pk in players}
     choices, base, bonuses = Counter(), Counter(), Counter()
+    ticks = Counter()
     pilots = {}
     rounds, breakdown = [], []
     for weekend, sessions in schedule.items():
@@ -362,13 +381,18 @@ def report(member, season, versus=None):
                         stats[pick.slot]['hits'] += int(hit)
                     if hit:
                         base[key] += POINTS[pick.slot]
+                        ticks[key] += 1
                         if kind == 'pole':
                             poleman = key
                         else:
                             bonuses[key] += score.podium_bonus // 3
-                # Il bonus combinato è registrato sulla gara, ma va al poleman.
+                            ticks[key] += bool(score.podium_bonus or score.combined_bonus)
+                            if score.combined_bonus:
+                                bonuses[key] += 1
+                # I cinque punti del weekend perfetto: due alla pole, uno per posizione del podio.
                 if score.combined_bonus and poleman:
-                    bonuses[poleman] += score.combined_bonus
+                    bonuses[poleman] += 2
+                    ticks[poleman] += 1
             player['total'] += row['total']
             if scored:
                 player['cumulative'].append(player['total'])
@@ -410,7 +434,7 @@ def report(member, season, versus=None):
         'my_color': players.get(member.pk, {}).get('color', COLORS[0]),
         'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
         'cancelled_count': len(cancelled),
-        **_drivers(players, choices, base, bonuses, pilots),
+        **_drivers(players, choices, base, bonuses, pilots, ticks),
         'voted': member.pk in voters,
         **_plots(players, rounds, submissions, voters),
     }

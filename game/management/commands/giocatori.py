@@ -6,6 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from game.models import League, Membership, Season
@@ -184,9 +185,9 @@ class Command(BaseCommand):
         if league is None:
             self.stdout.write('Nessun gruppo ancora creato.')
             return
-        season = Season.objects.filter(archived=False).order_by('-year').first()
+        season = Season.objects.filter(archived=False).order_by(F('year').desc(nulls_last=True), 'pk').first()
         self.stdout.write(f'Gruppo «{league.name}», stagione '
-                          f'{season.year if season else "non ancora creata"}')
+                          f'{season.selector if season else "non ancora creata"}')
         members = (Membership.objects.filter(league=league)
                    .select_related('user').order_by('user__username'))
         for member in members:

@@ -494,7 +494,7 @@ class LateRevisionConsistencyTests(ChampionWeekend):
         self.assertEqual(data['my_totals']['points'], 25)
         # Pagina personale di Ada: solo i piloti delle versioni valide.
         mine = {p['code']: p['points'] for p in data['my_drivers']}
-        self.assertEqual(mine, {'AAA': 10, 'BBB': 4, 'CCC': 5, 'DDD': 6})
+        self.assertEqual(mine, {'AAA': 7, 'BBB': 5, 'CCC': 6, 'DDD': 7})
 
 
 # =============================================================================
@@ -646,7 +646,7 @@ class BestFriendsTests(BestFriendsData):
             (2, 'bruno', 'CCC', 1, 5),
         ])
         html = response.content.decode()
-        table = re.search(r'Migliori amici.*?<tbody>(.*?)</tbody>', html, re.S).group(1)
+        table = re.search(r'<h2>Migliori amici</h2>.*?<tbody>(.*?)</tbody>', html, re.S).group(1)
         rows = [text(tr) for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', table, re.S)]
         self.assertEqual(rows, [
             '1° carla Doria DDD 1 6', '2° ada Bianchi BBB 2 5', '2° bruno Ciampi CCC 1 5',
@@ -700,9 +700,9 @@ class MyDriversTests(ChampionWeekend):
     def test_bonus_split_before_rectification(self):
         response = self.page('ada', reverse('my_drivers'))
         rows, total = self.my_rows(response.content.decode())
-        # A: pole 5 + bonus combinato 5; B: 2+2; C: 3+2; D: 4+2. Totale 25.
+        # A: pole 5 + bonus combinato 2; B: 2+3; C: 3+3; D: 4+3. Totale 25.
         self.assertEqual(sorted(rows), sorted([
-            'Zorzi AAA 1 5 5 10', 'Doria DDD 1 4 2 6', 'Ciampi CCC 1 3 2 5', 'Bianchi BBB 1 2 2 4',
+            'Zorzi AAA 1 5 2 7', 'Doria DDD 1 4 3 7', 'Ciampi CCC 1 3 3 6', 'Bianchi BBB 1 2 3 5',
         ]))
         self.assertEqual(total, 'Totale 4 14 11 25')
 
@@ -943,7 +943,7 @@ class PerChoiceTests(BestFriendsData):
             ('carla', 'DDD', 1, 6, 6.0), ('ada', 'AAA', 1, 5, 5.0), ('bruno', 'CCC', 1, 5, 5.0),
         ])
         html = response.content.decode()
-        block = re.search(r'<div class="mode-avg">\s*<p class="stats-note">Per ogni giocatore.*?<tbody>(.*?)</tbody>',
+        block = re.search(r'<div class="mode-avg">\s*<table>.*?<tbody>(.*?)</tbody>',
                           html, re.S).group(1)
         rows = [text(tr) for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', block, re.S)]
         self.assertEqual([r.split()[1:3] for r in rows], [['carla', 'Doria'], ['ada', 'Zorzi'], ['bruno', 'Ciampi']])
@@ -1057,20 +1057,20 @@ class VersusTests(ChampionWeekend):
         url = f'?versus={self.bruno.pk}'
         html = self.dashboard('ada', url).content.decode()
         self.assertEqual(self.versus_rows(html, 'vs-other'), [
-            '0/2 centri · 0% · 2/2 giocate', '1/1 centri · 100% · 1/1 giocate',
-            '1/1 centri · 100% · 1/1 giocate', '1/1 centri · 100% · 1/1 giocate',
+            '0/2 · 0% · 2/2 giocate', '1/1 · 100% · 1/1 giocate',
+            '1/1 · 100% · 1/1 giocate', '1/1 · 100% · 1/1 giocate',
         ])
         self.assertEqual(self.versus_rows(html, 'vs-me'), [
-            '2/2 centri · 100% · 2/2 giocate', '1/1 centri · 100% · 1/1 giocate',
-            '1/1 centri · 100% · 1/1 giocate', '1/1 centri · 100% · 1/1 giocate',
+            '2/2 · 100% · 2/2 giocate', '1/1 · 100% · 1/1 giocate',
+            '1/1 · 100% · 1/1 giocate', '1/1 · 100% · 1/1 giocate',
         ])
         # Coincide con ciò che Bruno vede di sé.
         own = self.self_rows(self.dashboard('bruno').content.decode())
         self.assertEqual(own, [
-            'Pole Q3 0/2 centri · 0% 2/2 occasioni giocate',
-            'P1 1/1 centri · 100% 1/1 occasioni giocate',
-            'P2 1/1 centri · 100% 1/1 occasioni giocate',
-            'P3 1/1 centri · 100% 1/1 occasioni giocate',
+            'Pole Q3 0/2 · 0% 2/2 occasioni giocate',
+            'P1 1/1 · 100% 1/1 occasioni giocate',
+            'P2 1/1 · 100% 1/1 occasioni giocate',
+            'P3 1/1 · 100% 1/1 occasioni giocate',
         ])
         versus = report(self.ada, self.season, versus=str(self.bruno.pk))['versus']
         self.assertEqual(self.numbers(versus['accuracy']),
@@ -1083,7 +1083,7 @@ class VersusTests(ChampionWeekend):
         # Rettifica dopo la scelta del versus: stesso URL, P3 di Bruno diventa 0/1.
         self.publish(self.race, 'BBB', 'CCC', 'EEE')
         html = self.dashboard('ada', url).content.decode()
-        self.assertEqual(self.versus_rows(html, 'vs-other')[3], '0/1 centri · 0% · 1/1 giocate')
+        self.assertEqual(self.versus_rows(html, 'vs-other')[3], '0/1 · 0% · 1/1 giocate')
         self.assertEqual(self.numbers(report(self.ada, self.season, versus=str(self.bruno.pk))['versus']['accuracy']),
                          self.numbers(report(self.bruno, self.season)['accuracy']))
 
@@ -1177,7 +1177,7 @@ class VersusTests(ChampionWeekend):
         self.assertEqual(self.numbers(response.context['versus']['accuracy']),
                          [(1, 1, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
         self.assertEqual(self.versus_rows(response.content.decode(), 'vs-other')[0],
-                         '1/1 centri · 100% · 1/1 giocate')
+                         '1/1 · 100% · 1/1 giocate')
         # Carla non ha giocato nel 2025: ignorata, pagina uguale a quella senza versus.
         baseline = normalize(self.dashboard('ada', '?stagione=2025').content.decode())
         got = normalize(self.dashboard('ada', f'?stagione=2025&versus={self.carla.pk}').content.decode())
@@ -1203,8 +1203,8 @@ class ManagerNonVoterVersusTests(UIBase):
         rows = [text(dd) for dd in re.findall(
             r'<div class="vs-other"[^>]*><dt>bruno</dt><dd>(.*?)</dd>', html, re.S)]
         self.assertEqual(rows, [
-            '1/1 centri · 100% · 1/1 giocate', '1/1 centri · 100% · 1/1 giocate',
-            '0/1 centri · 0% · 1/1 giocate', '1/1 centri · 100% · 1/1 giocate',
+            '1/1 · 100% · 1/1 giocate', '1/1 · 100% · 1/1 giocate',
+            '0/1 · 0% · 1/1 giocate', '1/1 · 100% · 1/1 giocate',
         ])
         self.assertEqual([r['name'] for r in response.context['versus_options']], ['bruno', 'carla'])
 

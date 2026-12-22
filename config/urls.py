@@ -18,6 +18,7 @@ urlpatterns = [
     path('vota/<int:window_id>/', views.change_weekend, {'action': 'vote'}, name='vote'),
     path('chiudi/<int:window_id>/', views.change_weekend, {'action': 'close'}, name='close_window'),
     path('risultato/<int:session_id>/', views.change_weekend, {'action': 'publish'}, name='publish'),
+    path('stagione/<int:season_id>/reset/', views.reset_season, name='reset_season'),
     path('classifica/', views.standings, name='standings'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('miei-piloti/', views_personal.my_drivers, name='my_drivers'),

@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -64,18 +64,18 @@ def league_required(view=None, *, allow_missing_season=False):
         member = active_members().filter(user=request.user).first()
         if member is None:
             raise PermissionDenied
-        season = Season.objects.filter(archived=False).order_by('-year').first()
+        season = Season.objects.filter(archived=False).order_by(F('year').desc(nulls_last=True), 'pk').first()
         if request.method in ('GET', 'HEAD'):
             selected = request.GET.get('stagione')
             if selected is not None:
-                season = next((item for item in Season.objects.all() if str(item.year) == selected), None)
+                season = next((item for item in Season.objects.all() if item.selector == selected), None)
                 if season is None:
                     raise Http404
             elif kwargs.get('weekend_id') is not None:
                 season = get_object_or_404(Weekend.objects.select_related('season'),
                                            pk=kwargs['weekend_id']).season
             elif season is None:
-                season = Season.objects.order_by('-year').first()
+                season = Season.objects.order_by(F('year').desc(nulls_last=True), 'pk').first()
         if season is None and not allow_missing_season:
             raise Http404
         return view(request, member, season, *args, **kwargs)
@@ -95,7 +95,11 @@ def calendar(member, season, weekend_id=None):
         playable = [(gp, sessions) for gp, sessions in playable if sessions]
         current = next((
             gp for gp, sessions in playable
-            if not season.archived and any(s.window.deadline and s.window.deadline > now for s in sessions)
+            if not season.archived and any(
+                (s.window.manual and s.window.deadline is None)
+                or (s.window.deadline and s.window.deadline > now)
+                for s in sessions
+            )
         ), playable[-1][0] if playable else weekends[-1] if weekends else None)
     else:
         current = next((gp for gp in weekends if gp.pk == weekend_id), None)
@@ -150,7 +154,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
     for session in sessions:
         window = session.window
         group = windows.setdefault(window.pk, {
-            'window': window, 'is_open': not archived and bool(window.opens_at and window.deadline and window.opens_at <= now < window.deadline),
+            'window': window, 'is_open': not archived and window.is_open_at(now),
             'is_closed': session.pk in closed, 'sessions': [],
         })
         listed = list(session.entries.select_related(
@@ -308,7 +312,7 @@ def league_table(windows, member=None):
 
 
 def render_weekend(request, member, season, weekend_id, *, status=200, pending_window=None):
-    seasons = list(Season.objects.order_by('-year'))
+    seasons = list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk'))
     if season is None:
         if weekend_id is not None:
             raise Http404
@@ -367,7 +371,7 @@ def correct_display(session, action, data):
 def change_weekend(request, member, season, action, window_id=None, session_id=None):
     if action != 'vote' and not member.manager:
         raise PermissionDenied
-    sessions = Session.objects.filter(weekend__season=season).select_related('window')
+    sessions = Session.objects.filter(weekend__season__archived=False).select_related('window', 'weekend__season')
     if action == 'publish':
         session = get_object_or_404(sessions, pk=session_id)
         operation = request.POST.get('operazione')
@@ -380,6 +384,8 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
         if session is None:
             raise Http404
 
+    season = session.weekend.season
+
     try:
         if action == 'vote':
             services.vote(member, session.window, request.POST)
@@ -389,7 +395,7 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
             success = gettext('Votazione chiusa.')
         elif action in ('annulla', 'ripristina'):
             services.cancel_session(member, session, cancelled=action == 'annulla')
-            before_deadline = timezone.now() < session.window.deadline
+            before_deadline = session.window.deadline is None or timezone.now() < session.window.deadline
             if action == 'annulla':
                 success = (gettext('Sessione annullata. Il voto per questa sessione è chiuso.')
                            if before_deadline else gettext('Sessione annullata. Punteggi aggiornati.'))
@@ -427,7 +433,7 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
 def render_report(request, member, season, template):
     from .analytics import report
 
-    seasons = list(Season.objects.order_by('-year'))
+    seasons = list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk'))
     context = {'member': member, 'season': season, 'seasons': seasons}
     # ?versus=<pk>: confronto di precisione, validato in analytics.report.
     context.update(report(member, season, versus=request.GET.get('versus')))
@@ -444,3 +450,18 @@ def standings(request, member, season):
 @require_safe
 def dashboard(request, member, season):
     return render_report(request, member, season, 'game/dashboard.html')
+
+
+@league_required(allow_missing_season=True)
+@require_POST
+def reset_season(request, member, season, season_id):
+    if not member.manager:
+        raise PermissionDenied
+    if request.POST.get('confirm_reset') != 'yes':
+        raise PermissionDenied
+    try:
+        services.reset_season(member, season_id)
+    except Season.DoesNotExist as exc:
+        raise Http404 from exc
+    messages.success(request, gettext('Pronostici e risultati eliminati. Stagione riaperta.'))
+    return redirect('home')

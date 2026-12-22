@@ -96,9 +96,14 @@ class AnalyticsTests(AnalyticsBase):
         data = report(self.ada, self.season)
         self.assertEqual(data['ranking'][0]['total'], 25)
         self.assertEqual([(p['code'], p['points'], p['votes']) for p in data['pairs']],
-                         [('NOR', 14, 2), ('VER', 6, 1), ('LEC', 5, 1)])
+                         [('NOR', 12, 2), ('VER', 7, 1), ('LEC', 6, 1)])
         self.assertEqual(data['productive'][0]['base'], 7)
-        self.assertEqual(data['productive'][0]['bonus'], 7)
+        self.assertEqual(data['productive'][0]['bonus'], 5)
+        hit_rows = {p['code']: p for p in data['productive_hit']}
+        self.assertEqual((hit_rows['NOR']['ticks'], hit_rows['NOR']['votes']), (4, 2))
+        self.assertEqual((hit_rows['LEC']['ticks'], hit_rows['LEC']['votes']), (2, 1))
+        self.assertEqual(hit_rows['VER']['hit_rate'], 200)
+        self.assertEqual(hit_rows['VER']['width'], 100)
 
         corrected = self.data(self.race, P1='NOR', P2='VER', P3='LEC')
         for _ in range(2):
@@ -107,6 +112,10 @@ class AnalyticsTests(AnalyticsBase):
             self.assertEqual(data['ranking'][0]['total'], 7)
             self.assertEqual([p['points'] for p in data['productive']], [7, 0, 0])
             self.assertEqual(sum(p['votes'] for p in data['popular']), 4)
+            self.assertEqual(data['productive_hit'][0]['hit_rate'], 100)
+            self.assertEqual([(p['code'], p['ticks'], p['votes'], p['width'])
+                              for p in data['productive_hit']],
+                             [('NOR', 2, 2, 100), ('LEC', 0, 1, 0), ('VER', 0, 1, 0)])
 
     def test_two_rounds_ties_isolation_and_cumulative_points(self):
         other = Membership.objects.create(user=self.ada.user, league=League.objects.create(name='Altro'))
@@ -203,6 +212,9 @@ class AnalyticsTests(AnalyticsBase):
         self.assertEqual([row['pole'] for row in rows], ['Annullata', 'Annullata'])
         # Gara mostra i punti base; i 6 del podio perfetto vanno nella colonna Bonus.
         self.assertEqual([(row['race'], row['bonus']) for row in rows], [(9, 6), ('Assente', '—')])
+        self.assertEqual([(p['ticks'], p['votes'], p['hit_rate'])
+                          for p in data['productive_hit']],
+                         [(2, 1, 200)] * 3)
         # Pole: nessuna occasione né scelta; podio: tre occasioni giocate e centrate.
         self.assertEqual([(s['chances'], s['played'], s['hits']) for s in data['accuracy']],
                          [(0, 0, 0), (1, 1, 1), (1, 1, 1), (1, 1, 1)])
@@ -395,10 +407,16 @@ class OwnerFeedbackTests(AnalyticsBase):
         self.assertEqual(
             [(p['name'], p['code'], p['surname'], p['points'], p['votes'], p['rank'])
              for p in data['best_friends']],
-            [('ada', 'NOR', 'Norris', 14, 2, 1), ('bruno', 'HAM', 'Hamilton', 0, 2, 2),
+            [('ada', 'NOR', 'Norris', 12, 2, 1), ('bruno', 'HAM', 'Hamilton', 0, 2, 2),
              ('carla', 'PIA', 'Abate', 0, 1, 2)],
         )
         self.assertEqual(data['best_friends'][0]['color'], TEAMS['McLaren'])
+        self.assertEqual(
+            [(p['name'], p['code'], p['ticks'], p['hit_rate'], p['votes'], p['rank'])
+             for p in data['best_friends_hit']],
+            [('ada', 'NOR', 4, 200, 2, 1), ('bruno', 'HAM', 0, 0, 2, 2),
+             ('carla', 'PIA', 0, 0, 1, 2)],
+        )
         # Spareggio: punti, poi scelte, poi cognome.
         rows = [dict(points=4, votes=1, surname='Zeta', code='ZZZ'),
                 dict(points=4, votes=2, surname='Beta', code='BBB'),
@@ -411,17 +429,17 @@ class OwnerFeedbackTests(AnalyticsBase):
         html = self.client.get(reverse('dashboard')).content.decode()
         table = html[html.index('<h2>Migliori amici</h2>'):]
         table = table[:table.index('</section>')]
-        # Tre righe nella vista Totali e tre nella vista Per scelta.
-        self.assertEqual(table.count('<th scope="row">'), 6)
+        # Tre righe in ciascuna delle tre modalità.
+        self.assertEqual(table.count('<th scope="row">'), 9)
         self.assertIn(f'href="{reverse("my_drivers")}"', table)
         self.assertIn('style="--team:%s"' % TEAMS['McLaren'], table)
         self.assertIn('Norris <span class="pilot-code">NOR</span>', table)
         totals = table[:table.index('class="mode-avg"')]
         self.assertInHTML('<td>2°</td>', totals, count=2)
-        # Per scelta: ada NOR 14/2 = 7,0; bruno HAM 0/2 e carla Abate 0/1 a pari media.
+        # Per scelta: ada VER 7/1 = 7,0; bruno HAM 0/2 e carla Abate 0/1 a pari media.
         self.assertEqual(
             [(p['name'], p['code'], p['avg'], p['votes'], p['rank']) for p in data['best_friends_avg']],
-            [('ada', 'NOR', 7.0, 2, 1), ('bruno', 'HAM', 0.0, 2, 2), ('carla', 'PIA', 0.0, 1, 2)],
+            [('ada', 'VER', 7.0, 1, 1), ('bruno', 'HAM', 0.0, 2, 2), ('carla', 'PIA', 0.0, 1, 2)],
         )
         self.assertIn('<td><strong>7,0</strong></td>', table)
 
@@ -467,8 +485,8 @@ class OwnerFeedbackTests(AnalyticsBase):
                 self.assertContains(page, 'class="swatch"')
         self.client.force_login(self.ada.user)
         mine = {p['code']: p for p in self.client.get(url).context['my_drivers']}
-        # Esempio della specifica a Monza (14 a NOR) più Monaco (altri 14 a NOR).
-        self.assertEqual((mine['NOR']['votes'], mine['NOR']['base'], mine['NOR']['bonus']), (4, 14, 14))
+        # Esempio della specifica a Monza (12 a NOR) più Monaco (altri 12 a NOR).
+        self.assertEqual((mine['NOR']['votes'], mine['NOR']['base'], mine['NOR']['bonus']), (4, 14, 10))
         self.assertNotIn('ALO', mine)
         self.assertEqual(self.client.get(url).context['my_totals']['votes'], 8)
         self.assertEqual(self.client.post(url).status_code, 405)
@@ -531,7 +549,7 @@ class NonVoterChartTests(AnalyticsBase):
         self.client.force_login(self.carla.user)
         html = self.client.get(reverse('dashboard')).content.decode()
         self.assertIn('Nessun pronostico in questa stagione.', html)
-        self.assertNotIn('occasioni giocate', html)
+        self.assertNotRegex(html, r'\d+/\d+ occasioni giocate')
         self.assertNotIn('plot-me', html)
 
 
@@ -551,6 +569,21 @@ class OwnerRequestsTests(AnalyticsBase):
         ('NOR', 'Norris'), ('LEC', 'Leclerc'), ('VER', 'Verstappen'), ('HAM', 'Hamilton'),
         ('PIA', 'Piastri'), ('SAI', 'Sainz'), ('ALO', 'Alonso'),
     ]}
+
+    def test_hit_rate_bars_relative_to_observed_maximum(self):
+        from collections import Counter
+        from .analytics import _drivers
+        players = {1: dict(name='ada', me=True)}
+        choices = Counter({(1, 'NOR'): 1, (1, 'LEC'): 1, (1, 'VER'): 1})
+        ticks = Counter({(1, 'NOR'): 2, (1, 'LEC'): 1})
+        data = _drivers(players, choices, Counter(), Counter(), self.PILOTS, ticks)
+        self.assertEqual(
+            [(p['code'], p['hit_rate'], p['width']) for p in data['productive_hit']],
+            [('NOR', 200, 100), ('LEC', 100, 50), ('VER', 0, 0)],
+        )
+        data = _drivers(players, choices, Counter(), Counter(), self.PILOTS)
+        self.assertEqual([(p['hit_rate'], p['width']) for p in data['productive_hit']],
+                         [(0, 0)] * 3)
 
     def test_per_choice_average_hand_example_and_tie_break(self):
         """Esempio calcolato a mano.
@@ -602,12 +635,12 @@ class OwnerRequestsTests(AnalyticsBase):
         OwnerFeedbackTests.play_both_weekends(self)
         data = report(self.ada, self.season)
         nor = next(p for p in data['productive_avg'] if p['code'] == 'NOR')
-        # ada: 28 punti su 4 scelte di NOR; bruno: pole Monaco 5 + P1 Monza 2+2 + P1 Monaco 2 = 11 su 3.
-        self.assertEqual((nor['points'], nor['votes']), (39, 7))
-        self.assertAlmostEqual(nor['avg'], 39 / 7)
+        # ada: 24 punti su 4 scelte di NOR; bruno: pole Monaco 5 + P1 Monza 2+2 + P1 Monaco 2 = 11 su 3.
+        self.assertEqual((nor['points'], nor['votes']), (35, 7))
+        self.assertAlmostEqual(nor['avg'], 35 / 7)
         self.client.force_login(self.ada.user)
         html = self.client.get(reverse('dashboard')).content.decode()
-        self.assertIn('<b>5,6 pt per scelta</b> · 39 pt / 7 scelte', html)
+        self.assertIn('<b>5,0 pt per scelta</b>', html)
         for name in ('piloti', 'amici'):
             self.assertInHTML(
                 f'<input type="radio" name="vista-{name}" id="vista-{name}-totali" value="totali" checked>', html)
@@ -805,9 +838,9 @@ class VersusTests(AnalyticsBase):
         self.assertIn('<option value="">Nessuno</option>', html)
         self.assertIn(f'style="--series:{colors["ada"]}">Tu (ada)</span>', html)
         self.assertIn(f'style="--series:{colors["bruno"]}">bruno, sopra in trasparenza</span>', html)
-        self.assertIn('<dt>bruno</dt><dd>1/1 centri · <b>100%</b> · 1/1 giocate</dd>', html)
+        self.assertIn('<dt>bruno</dt><dd>1/1 · <b>100%</b> · 1/1 giocate</dd>', html)
         self.assertIn('<dt>bruno</dt><dd>Nessun dato · 0/1 giocate</dd>', html)
-        self.assertIn('<dt>Tu</dt><dd>1/1 centri · <b>100%</b> · 1/1 giocate</dd>', html)
+        self.assertIn('<dt>Tu</dt><dd>1/1 · <b>100%</b> · 1/1 giocate</dd>', html)
         self.assertEqual(html.count('class="vs-other" style="width:'), 4)
         self.assertIn('game/versus.js', html)
         # Default: nessun confronto, vista invariata.
@@ -896,7 +929,7 @@ class VersusTests(AnalyticsBase):
         self.client.force_login(self.carla.user)
         html = self.client.get(reverse('dashboard'), {'versus': self.bruno.pk}).content.decode()
         self.assertIn('Nessun pronostico in questa stagione.', html)
-        self.assertIn('<dt>bruno</dt><dd>0/1 centri · <b>0%</b> · 1/1 giocate</dd>', html)
+        self.assertIn('<dt>bruno</dt><dd>0/1 · <b>0%</b> · 1/1 giocate</dd>', html)
         self.assertNotIn('<dt>Tu</dt>', html)
         self.assertNotIn('class="vs-me"', html)
         self.assertNotIn(' vs</span>', html)
@@ -904,7 +937,7 @@ class VersusTests(AnalyticsBase):
         # Senza versus resta solo la nota.
         html = self.client.get(reverse('dashboard')).content.decode()
         self.assertIn('Nessun pronostico in questa stagione.', html)
-        self.assertNotIn('occasioni giocate', html)
+        self.assertNotRegex(html, r'\d+/\d+ occasioni giocate')
         self.assertNotIn('vs-other', html)
 
     def test_versus_keeps_archived_season(self):
@@ -915,7 +948,7 @@ class VersusTests(AnalyticsBase):
         response = self.client.get(reverse('dashboard'), {'stagione': self.season.year, 'versus': self.bruno.pk})
         html = response.content.decode()
         self.assertIn(f'<input type="hidden" name="stagione" value="{self.season.year}">', html)
-        self.assertIn('<dt>bruno</dt><dd>1/1 centri · <b>100%</b> · 1/1 giocate</dd>', html)
+        self.assertIn('<dt>bruno</dt><dd>1/1 · <b>100%</b> · 1/1 giocate</dd>', html)
 
 
 class LateVoterColorTests(AnalyticsBase):
