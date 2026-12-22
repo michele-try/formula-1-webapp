@@ -976,6 +976,90 @@ msgstr "Ticks / picks"
 msgid "Come leggere le statistiche"
 msgstr "How to read the statistics"
 
+msgid "Come leggere"
+msgstr "How to read"
+
+msgid "Punti potenziali per pilota"
+msgstr "Potential points by driver"
+
+msgid "Tick potenziali per pilota"
+msgstr "Potential ticks by driver"
+
+msgid "Ogni posizione ufficiale vale un tick potenziale, più al massimo un tick bonus se è possibile ottenerlo."
+msgstr "Each official position is worth one potential tick, plus at most one bonus tick when available."
+
+msgid "La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota. La linea nera indica il tuo risultato personale."
+msgstr "The average includes every player with at least one closed prediction this season, including anyone who earned no points or ticks with that driver. The black line indicates your own result."
+
+msgid "Potenziale (colore squadra)"
+msgstr "Potential (team colour)"
+
+msgid "Media gruppo"
+msgstr "Group average"
+
+msgid "Valori potenziali in ordine decrescente"
+msgstr "Potential values in descending order"
+
+msgid "Potenziale"
+msgstr "Potential"
+
+msgid "Round"
+msgstr "Round"
+
+msgid "%(code)s · %(surname)s — Potenziale: %(potential)s · Media gruppo: %(mean)s · Tu: %(personal)s"
+msgstr "%(code)s · %(surname)s — Potential: %(potential)s · Group average: %(mean)s · You: %(personal)s"
+
+msgid "%(code)s · %(surname)s — Potenziale: %(potential)s · Media gruppo: — · Tu: %(personal)s"
+msgstr "%(code)s · %(surname)s — Potential: %(potential)s · Group average: — · You: %(personal)s"
+
+msgid "Punti potenziali in ordine decrescente"
+msgstr "Potential points in descending order"
+
+msgid "Somma dei punti base che avresti ottenuto indovinando sempre i risultati di ogni pilota: 5 per la pole, 2 per P1, 3 per P2 e 4 per P3. Sono esclusi i bonus."
+msgstr "Total base points you would have earned by always predicting each driver's results correctly: 5 for pole, 2 for P1, 3 for P2 and 4 for P3. Bonuses are excluded."
+
+msgid "Nessun risultato ufficiale in questa stagione."
+msgstr "No official results this season."
+
+msgid "Nessun pilota in questa stagione."
+msgstr "No drivers this season."
+
+msgid "Punti persi per pilota"
+msgstr "Missed points by driver"
+
+msgid "Punti e tick persi per pilota"
+msgstr "Missed points and ticks by driver"
+
+msgid "Tick persi per pilota"
+msgstr "Missed ticks by driver"
+
+msgid "Tick"
+msgstr "Ticks"
+
+msgid "Ottenuti"
+msgstr "Earned"
+
+msgid "Totale stagione"
+msgstr "Season total"
+
+msgid "Non hai perso punti in questa stagione."
+msgstr "You haven't missed any points this season."
+
+msgid "Non hai perso tick in questa stagione."
+msgstr "You haven't missed any ticks this season."
+
+msgid "Differenza tra i tick potenziali e quelli ottenuti per ciascun pilota. Ogni posizione esatta vale un tick, più al massimo un tick bonus."
+msgstr "The difference between potential and earned ticks for each driver. Each correctly predicted position is worth one tick, plus at most one bonus tick."
+
+msgid "Differenza tra i punti potenziali di ogni pilota e i punti base che hai ottenuto scegliendolo correttamente. Sono esclusi i bonus."
+msgstr "The difference between each driver's potential points and the base points you earned by choosing that driver correctly. Bonuses are excluded."
+
+msgid "Potenziali"
+msgstr "Potential"
+
+msgid "Persi"
+msgstr "Missed"
+
 msgid "Somma progressiva dei punti ufficiali per Gran Premio."
 msgstr "Running total of official points by Grand Prix."
 

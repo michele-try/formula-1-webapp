@@ -1,4 +1,5 @@
 """Statistiche della lega, limitate alle sessioni già chiuse."""
+import colorsys
 import re
 from bisect import bisect_left
 from collections import Counter, defaultdict
@@ -9,7 +10,7 @@ from django.db.models import Exists, OuterRef, Prefetch
 from django.utils import timezone
 from django.utils.translation import gettext
 
-from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionResult
+from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionEntry, SessionResult
 from .services import POINTS, SLOTS, counted_revisions
 
 # Palette categorica dei giocatori, nell'ordine di assegnazione. Scelta per
@@ -34,6 +35,9 @@ COLORS = (
 LIMITS = [timedelta(minutes=m) for m in (5, 15, 60, 360, 1440)]
 BANDS = ('≤5 min', '5–15 min', '15–60 min', '1–6 h', '6–24 h', '>24 h')
 HEX_COLOR = re.compile(r'^#[0-9A-Fa-f]{6}$')
+# Media del gruppo nell'istogramma del potenziale: stacco dal colore squadra.
+MEAN_HUE_TARGET, MEAN_HUE_SHIFT = 250, 12  # gradi
+MEAN_CONTRAST = 2.0
 
 # REGOLA DA CONFERMARE CON IL PROPRIETARIO.
 # Voto su un pilota che non partecipa più (iscrizione sostituita o ritirata) in
@@ -104,6 +108,119 @@ def _per_choice_order(row):
 
 def _hit_order(row):
     return -row['hit_rate'], -row['votes'], row['surname'].casefold(), row['code']
+
+
+def _lost_rows(pilots, potential, earned, member_pk):
+    """Totali stagionali completi e righe con sole perdite positive."""
+    rows = []
+    for code, pilot in pilots.items():
+        available = potential[code]
+        obtained = earned[member_pk, code]
+        rows.append(dict(pilot, potential=available, base=obtained, lost=available - obtained))
+    totals = {field: sum(p[field] for p in rows) for field in ('potential', 'base', 'lost')}
+    lost = sorted((p for p in rows if p['lost'] > 0),
+                  key=lambda p: (-p['lost'], p['surname'].casefold(), p['code']))
+    return lost, totals
+
+
+def _luminance(color):
+    """Luminanza relativa WCAG di un colore #rrggbb."""
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(first, second):
+    """Rapporto di contrasto WCAG, da 1 a 21."""
+    low, high = sorted((_luminance(first), _luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def _mean_color(color):
+    """Colore della media: tinta poco ruotata verso il blu-viola e contrasto >= 2 con la squadra."""
+    def to_hex(rgb):
+        return '#' + ''.join(f'{round(255 * c):02x}' for c in rgb)
+
+    hue, saturation, value = colorsys.rgb_to_hsv(*(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    # Percorso più breve verso la tinta di arrivo, senza superarla.
+    distance = (MEAN_HUE_TARGET - 360 * hue + 180) % 360 - 180
+    hue = (hue + max(-MEAN_HUE_SHIFT, min(MEAN_HUE_SHIFT, distance)) / 360) % 1
+
+    # Il contrasto si misura sul colore già arrotondato, quello mostrato.
+    for step in range(101):
+        candidate = to_hex(colorsys.hsv_to_rgb(hue, saturation, max(0, value - step / 100)))
+        if _contrast(color, candidate) >= MEAN_CONTRAST:
+            return candidate
+    # Squadra troppo scura: si schiarisce. Il bianco finale basta sempre.
+    rotated = colorsys.hsv_to_rgb(hue, saturation, value)
+    for step in range(1, 101):
+        candidate = to_hex(c + (1 - c) * step / 100 for c in rotated)
+        if _contrast(color, candidate) >= MEAN_CONTRAST:
+            break
+    return candidate
+
+
+def _potential_chart(pilots, potential, earned, voters, member_pk):
+    """Una scala comune per potenziale, media della lega e valore personale."""
+    scale = max(potential.values(), default=0) or 1
+    rows = []
+    for code, pilot in pilots.items():
+        value = potential[code]
+        personal = earned[member_pk, code]
+        # La media include anche chi non ha guadagnato punti con questo pilota,
+        # purché abbia almeno un pronostico chiuso nella stagione.
+        mean = sum(earned[pk, code] for pk in voters) / len(voters) if voters else None
+        rows.append(dict(
+            pilot, points=value, width=100 * value / scale,
+            mean_color=_mean_color(pilot['color']),
+            mean=mean, mean_width=100 * mean / scale if mean is not None else None,
+            personal=personal, personal_width=100 * personal / scale,
+        ))
+    return sorted(rows, key=lambda p: (-p['points'], p['surname'].casefold(), p['code']))
+
+
+def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk):
+    """Punti e tick disponibili dai risultati ufficiali, anche senza pronostici."""
+    entries = SessionEntry.objects.filter(session__weekend__season=season).select_related(
+        'driver', 'team',
+    ).order_by('session__weekend__round_no', 'session__kind', 'pk')
+    pilots, codes = {}, {}
+    for entry in entries:
+        code = entry.driver.code
+        codes[entry.pk] = code
+        # Come negli altri grafici, l'iscrizione più recente determina il colore.
+        pilots[code] = _pilot(entry)
+
+    potential, potential_ticks = Counter(), Counter()
+    for sessions in schedule.values():
+        race = sessions.get('race')
+        # Un podio completo rende disponibile il bonus podio e, se presente
+        # una pole ufficiale, anche il bonus weekend. Ogni scelta può avere
+        # al massimo un tick bonus, come nella metrica Hit rate.
+        complete_podium = race is not None and set(SLOTS['race']) <= results.get(race.pk, {}).keys()
+        for session in sessions.values():
+            for slot, entry_id in results.get(session.pk, {}).items():
+                code = codes[entry_id]
+                potential[code] += POINTS[slot]
+                potential_ticks[code] += 1 + complete_podium
+
+    rows = [dict(pilot, points=potential[code]) for code, pilot in pilots.items()]
+    bars = _bars(rows, 'points', key=lambda p: (-p['points'], p['surname'].casefold(), p['code']))
+    lost_points, point_totals = _lost_rows(pilots, potential, base, member_pk)
+    lost_ticks, tick_totals = _lost_rows(pilots, potential_ticks, ticks, member_pk)
+
+    return {
+        'potential_drivers': bars,
+        'potential_scale': max(potential.values(), default=0),
+        'potential_points_chart': _potential_chart(pilots, potential, base, voters, member_pk),
+        'potential_ticks_chart': _potential_chart(pilots, potential_ticks, ticks, voters, member_pk),
+        'potential_tick_scale': max(potential_ticks.values(), default=0),
+        'potential_voter_count': len(voters),
+        'my_lost_drivers': lost_points,
+        'my_lost_totals': point_totals,
+        'my_lost_tick_drivers': lost_ticks,
+        'my_lost_tick_totals': tick_totals,
+    }
 
 
 def _drivers(players, choices, base, bonuses, pilots, ticks=None):
@@ -435,6 +552,7 @@ def report(member, season, versus=None):
         'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
         'cancelled_count': len(cancelled),
         **_drivers(players, choices, base, bonuses, pilots, ticks),
+        **_potential_drivers(season, schedule, results, base, ticks, voters, member.pk),
         'voted': member.pk in voters,
         **_plots(players, rounds, submissions, voters),
     }

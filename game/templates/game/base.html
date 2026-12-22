@@ -58,7 +58,7 @@
           <select id="season-select" name="stagione">
             {% for option in seasons %}<option value="{{ option.selector }}"{% if option.pk == season.pk %} selected{% endif %}>{{ option.selector }}</option>{% endfor %}
           </select>
-          <button type="submit">{% translate 'Vai' %}</button>
+          <noscript><button type="submit">{% translate 'Vai' %}</button></noscript>
         </form>
       {% endwith %}
     {% endif %}
@@ -68,6 +68,10 @@
     {% block content %}{% endblock %}
   </main>
   <script>
+    const seasonSelect = document.getElementById("season-select");
+    if (seasonSelect) {
+      seasonSelect.addEventListener("change", () => seasonSelect.form.requestSubmit());
+    }
     const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {
       day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
     });

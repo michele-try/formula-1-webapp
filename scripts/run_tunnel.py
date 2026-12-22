@@ -15,11 +15,14 @@ tunnel e server. Non stampa password e rifiuta i database demo.
 import argparse
 import http.client
 import importlib.util
+import ipaddress
+import json
 import os
 import re
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -27,12 +30,23 @@ import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from urllib.parse import urlencode
 
 PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = PROJECT / 'gruppo.sqlite3'
 BUNDLED_CLOUDFLARED = PROJECT / '.local' / 'cloudflared-phone'
 SETTINGS = 'config.settings_tunnel'
 URL_PATTERN = re.compile(r'https://([a-z0-9-]+\.trycloudflare\.com)\b')
+PROBE_INTERVAL = 15
+HEALTHY_PROBE_INTERVAL = 60
+PROBE_TIMEOUT = 4
+PROBE_DEADLINE = 45
+PUBLIC_RESOLVERS = (
+    ('cloudflare-dns.com', '1.1.1.1', '/dns-query'),
+    ('dns.google', '8.8.8.8', '/resolve'),
+)
+LOCAL_DNS_QUERIES = {}
+LOCAL_DNS_LOCK = threading.Lock()
 
 
 class Stop(Exception):
@@ -85,23 +99,135 @@ def wait_for_tunnel(tunnel, log_path, pidfile, timeout):
         time.sleep(0.5)
 
 
+def local_records(host, timeout):
+    """Il resolver del sistema può bloccarsi oltre il timeout del controllo."""
+    with LOCAL_DNS_LOCK:
+        if host not in LOCAL_DNS_QUERIES:
+            ready = threading.Event()
+            records = []
+
+            def resolve():
+                try:
+                    records.extend(socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM))
+                except OSError:
+                    pass
+                finally:
+                    ready.set()
+
+            LOCAL_DNS_QUERIES[host] = (ready, records)
+            threading.Thread(target=resolve, daemon=True).start()
+        else:
+            ready, records = LOCAL_DNS_QUERIES[host]
+
+    if not ready.wait(timeout):
+        # Riusa la stessa richiesta al prossimo tentativo, anche se il DNS
+        # di sistema rimane bloccato molto più a lungo del nostro timeout.
+        return []
+    with LOCAL_DNS_LOCK:
+        if LOCAL_DNS_QUERIES.get(host, (None,))[0] is ready:
+            del LOCAL_DNS_QUERIES[host]
+    return records
+
+
 def dns_ready(host, timeout=10):
-    """Controllo indicativo. Il resolver locale può bloccarsi o avere una cache negativa."""
-    ready = threading.Event()
-    deadline = time.monotonic() + timeout
+    """Compatibilità con il controllo del resolver locale."""
+    return bool(local_records(host, timeout))
 
-    def resolve():
-        while time.monotonic() < deadline:
-            try:
-                socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-            except OSError:
-                time.sleep(1)
-            else:
-                ready.set()
-                return
 
-    threading.Thread(target=resolve, daemon=True).start()
-    return ready.wait(timeout)
+def local_addresses(host, timeout=2):
+    records = local_records(host, timeout)
+    return list(dict.fromkeys(record[4][0] for record in records))
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Usa un IP esplicito, conservando nome TLS, certificato e header Host."""
+
+    def __init__(self, host, address, timeout=PROBE_TIMEOUT):
+        super().__init__(host, timeout=timeout, context=ssl.create_default_context())
+        self._create_connection = lambda target, *args, **kwargs: socket.create_connection(
+            (address, target[1]), *args, **kwargs
+        )
+
+
+def public_addresses(host):
+    """Prova DNS-over-HTTPS senza dipendere dalla cache DNS del sistema."""
+    query = urlencode({'name': host, 'type': 'A'})
+    for resolver, address, path in PUBLIC_RESOLVERS:
+        connection = PinnedHTTPSConnection(resolver, address)
+        try:
+            connection.request('GET', f'{path}?{query}', headers={'Accept': 'application/dns-json'})
+            response = connection.getresponse()
+            if response.status != 200:
+                continue
+            data = json.loads(response.read(65536))
+            if not isinstance(data, dict) or data.get('Status') != 0:
+                continue
+            answers = data.get('Answer', [])
+            if not isinstance(answers, list):
+                continue
+            addresses = []
+            for record in answers:
+                if not isinstance(record, dict) or record.get('type') != 1:
+                    continue
+                value = record.get('data')
+                if not isinstance(value, str):
+                    continue
+                try:
+                    ip = ipaddress.IPv4Address(value)
+                except ValueError:
+                    continue
+                if ip.is_global and not ip.is_multicast:
+                    addresses.append(str(ip))
+            if addresses:
+                return list(dict.fromkeys(addresses))
+        except (OSError, http.client.HTTPException, ValueError):
+            continue
+        finally:
+            connection.close()
+    return []
+
+
+def https_ready(host, addresses):
+    """Un DNS funzionante da solo non garantisce di raggiungere Django."""
+    for address in addresses[:4]:
+        connection = PinnedHTTPSConnection(host, address)
+        try:
+            connection.request('GET', '/login/')
+            response = connection.getresponse()
+            if response.status == 200:
+                body = response.read(65536)
+                if b'id="id_username"' in body and b'id="id_password"' in body:
+                    return True
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+    return False
+
+
+def probe_tunnel(host):
+    """Restituisce il percorso HTTPS verificato, o None se non raggiungibile."""
+    if https_ready(host, local_addresses(host)):
+        return 'local'
+    if https_ready(host, public_addresses(host)):
+        return 'public'
+    return None
+
+
+def print_tunnel_status(host, status):
+    if status == 'local':
+        print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
+        print('Pagina di accesso verificata via HTTPS con il DNS locale.', flush=True)
+    elif status == 'public':
+        print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
+        print('Pagina di accesso verificata via HTTPS tramite DNS pubblico. '
+              'Il DNS o la connessione locale possono essere ancora in ritardo. '
+              'Prova il link dal telefono; il controllo continuerà.', flush=True)
+    else:
+        print('\nIl link non è ancora raggiungibile via HTTPS. '
+              'Il tunnel resta acceso e riproverà automaticamente con lo stesso indirizzo.',
+              flush=True)
+        print(f'Link da verificare: https://{host}/', flush=True)
 
 
 def find_cloudflared(option):
@@ -261,26 +387,44 @@ def run(args, db, cloudflared):
         if not server_ready(port, host, server):
             return fail('Il server non risponde: vedi i messaggi di gunicorn qui sopra.')
 
-        resolved = dns_ready(host)
-        if tunnel.poll() is not None or server.poll() is not None:
-            return fail('Tunnel o server interrotto durante la verifica del collegamento.')
-        if resolved:
-            print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
-        else:
-            print('\nAttenzione: il DNS di questo PC non trova ancora il sito. '
-                  'Il tunnel resta acceso. Prova il link da rete mobile prima di condividerlo.',
-                  flush=True)
-            print(f'Link da verificare: https://{host}/', flush=True)
+        print(f'\nVerifico il link HTTPS: https://{host}/', flush=True)
         print('Comunica le credenziali a ciascun amico in privato, separatamente.', flush=True)
         print(f'Database del gruppo: {db}', flush=True)
         print("L'indirizzo cambia a ogni avvio. Ctrl+C per fermare tunnel e server.\n",
               flush=True)
+        last_status = object()
+        next_probe = time.monotonic()
+        probe_worker = None
+        probe_result = []
+
+        def check_link():
+            probe_result.append(probe_tunnel(host))
+
         while True:
             if server.poll() is not None:
                 return fail('Il server si è fermato: chiudo il tunnel.')
             if tunnel.poll() is not None:
                 tail = log_path.read_text(errors='replace')[-1500:]
                 return fail(f'Il tunnel si è chiuso: fermo il server.\n{tail}')
+            now = time.monotonic()
+            if probe_worker is None and now >= next_probe:
+                probe_result.clear()
+                probe_worker = threading.Thread(target=check_link, daemon=True)
+                probe_deadline = now + PROBE_DEADLINE
+                probe_worker.start()
+            if probe_worker is not None and not probe_worker.is_alive():
+                status = probe_result[0] if probe_result else None
+                if status != last_status:
+                    print_tunnel_status(host, status)
+                    last_status = status
+                interval = HEALTHY_PROBE_INTERVAL if status == 'local' else PROBE_INTERVAL
+                next_probe = now + interval
+                probe_worker = None
+            elif probe_worker is not None and now >= probe_deadline and last_status is not None:
+                # Nessun secondo worker durante un controllo lento. Il monitor
+                # dei figli e Ctrl+C restano reattivi anche in questo caso.
+                print_tunnel_status(host, None)
+                last_status = None
             time.sleep(1)
 
 

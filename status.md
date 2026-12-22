@@ -1,5 +1,29 @@
 # Stato corrente
 
+## 22 dicembre 2026 · Gestione utenti da riga di comando
+
+`scripts/run_read_database.py` con i comandi `read_database`, `list_users` e `recover_user_password` (`--reset` per una nuova password). Test del QA reale su database sintetici; reset mai eseguito sul gruppo. [Rapporto di stato](docs/status_report.md).
+
+## 22 dicembre 2026 · Finestre informative nei grafici e colore della media
+
+Finestra in stile Plotly nell'istogramma del potenziale e nei punti cumulati, al posto della barra informativa. Media del gruppo in una tinta più scura e leggermente diversa dalla squadra, contrasto minimo 2:1. Data Science, Frontend e QA reali. Django check, 263 test isolati e 5 test Chromium OK; resa controllata su copia del gruppo a 375 e 1340 px. Da provare su un telefono reale. [Rapporto di stato](docs/status_report.md).
+
+## 22 dicembre 2026 · Media del gruppo e valore personale nel grafico
+
+Istogramma del potenziale con modalità Punti/Tick, media del gruppo in tinta più chiara della squadra (stessa larghezza della barra) e tacca nera personale. Frontend e QA reali hanno completato il lavoro avviato in Codex. Django check, suite di 260 test isolati e 4 test Chromium OK; resa controllata su copia del gruppo a 375 e 1340 px. [Rapporto di stato](docs/status_report.md).
+
+## 22 dicembre 2026 · Correzioni al grafico e tick persi
+
+Istogramma ridisegnato con rettangoli SVG espliciti, allineamento delle due schede piloti, titolo Migliori amici e modalità Punti/Tick nella seconda tabella personale. Perdite positive in ordine decrescente, totali stagionali. Data Science, Frontend e QA reali. Misurate le barre e l'allineamento Chromium a 375/821/900/1340 px; copia del gruppo 2026 verificata (308 punti e 176 tick potenziali); orologio dei test UI reso deterministico dopo due errori intermittenti. Django check e suite finale seriale di 259 test isolati OK; database del gruppo intatto. [Rapporto di stato](docs/status_report.md).
+
+## 22 dicembre 2026 · Punti potenziali e persi
+
+Cambio stagione immediato, sette guide a scomparsa individuali, istogramma verticale dei punti potenziali senza bonus e seconda tabella personale dei punti persi. Data Science, Frontend e QA reali hanno collaborato. Confronto su copia del gruppo (2026: 25 piloti, 308 punti potenziali, differenze personali corrette per tutti gli iscritti), traduzioni IT/EN, Chromium 375/1340 px, Django check e 258 test isolati OK. Il proprietario prosegue il collaudo locale. [Rapporto di stato](docs/status_report.md).
+
+## 22 dicembre 2026 · Affidabilità del tunnel rapido
+
+Backend e QA indipendenti hanno migliorato la verifica HTTPS, aggiunto fallback DNS pubblico e monitoraggio continuo sullo stesso indirizzo. Django check e suite finale di 256 test isolati OK. Il nuovo tunnel reale di collaudo è rimasto in attesa di DNS/HTTPS per 200 secondi, senza conferma HTTPS. NXDOMAIN anche dal resolver pubblico Cloudflare. Prova terminata ordinatamente, database del gruppo intatto. Per maggiore affidabilità resta da valutare con il proprietario l'uso di un dominio su tunnel nominato. [Rapporto di stato](docs/status_report.md).
+
 ## 21 dicembre 2026 · Reset di compile_test
 
 Il pulsante di Ada ora elimina pronostici, risultati e punteggi e riapre i GP, mantenendo stagione, calendario, sessioni e anagrafiche. Il DB reale non conteneva `compile_test` come indicato dal report precedente: dopo un backup privato il Lead ha ricreato i cinque GP e azzerato la stagione. Verificati 10 voti aperti, 220 iscrizioni sessione-pilota, zero pronostici e risultati. Django check e suite completa: 245 test OK. Dettagli in [docs/status_report.md](docs/status_report.md).

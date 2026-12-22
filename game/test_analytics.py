@@ -1,3 +1,4 @@
+import colorsys
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -15,7 +16,7 @@ from . import analytics
 from .analytics import _pair_order, _rank, report
 from .roster_2026 import TEAMS
 from .models import (
-    Driver, League, Membership, Season, Session, SessionEntry, SessionScore, VotingWindow, Weekend,
+    DEFAULT_TEAM_COLOR, Driver, League, Membership, Season, Session, SessionEntry, SessionScore, VotingWindow, Weekend,
 )
 from .services import cancel_session, close_window, publish, replace_entry, vote
 
@@ -62,8 +63,228 @@ class AnalyticsBase(TestCase):
             self.assertEqual(player['cumulative'][-1] if player['cumulative'] else 0, stored)
 
 
+class MeanColorTests(AnalyticsBase):
+    """Il colore della media resta affine alla squadra ma distinguibile."""
+
+    @staticmethod
+    def hsv(color):
+        return colorsys.rgb_to_hsv(*(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+
+    @staticmethod
+    def luminance(color):
+        # Calcolo WCAG indipendente da quello dell'applicazione.
+        total = 0
+        for i, weight in ((1, 0.2126), (3, 0.7152), (5, 0.0722)):
+            c = int(color[i:i + 2], 16) / 255
+            total += weight * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+        return total
+
+    def test_mean_color_contrast_format_and_hue(self):
+        for color in (*TEAMS.values(), DEFAULT_TEAM_COLOR, '#000000', '#ffffff', '#00002a'):
+            with self.subTest(color=color):
+                mean = analytics._mean_color(color)
+                self.assertRegex(mean, analytics.HEX_COLOR)
+                low, high = sorted((self.luminance(color), self.luminance(mean)))
+                self.assertGreaterEqual((high + 0.05) / (low + 0.05), 2)
+                hue, saturation, _ = self.hsv(color)
+                mean_hue, mean_saturation, _ = self.hsv(mean)
+                if saturation == 0:
+                    self.assertEqual(mean_saturation, 0)
+                elif saturation >= 0.1:  # sotto, la tinta è dominata dall'arrotondamento
+                    difference = abs((mean_hue - hue + 0.5) % 1 - 0.5) * 360
+                    self.assertLessEqual(difference, 15)
+
+    def test_mean_hue_rotates_by_the_short_way_without_passing_250_degrees(self):
+        # Rosso (0°) scende a 348°, verde (120°) sale a 132°, 245° si ferma a 250°.
+        for degrees, expected in ((0, 348), (120, 132), (245, 250), (255, 250)):
+            with self.subTest(degrees=degrees):
+                rgb = colorsys.hsv_to_rgb(degrees / 360, 0.8, 1)
+                color = '#' + ''.join(f'{round(255 * c):02x}' for c in rgb)
+                self.assertAlmostEqual(self.hsv(analytics._mean_color(color))[0] * 360, expected, delta=1)
+
+    def test_both_potential_charts_expose_mean_color(self):
+        data = report(self.ada, self.season)
+        for key in ('potential_points_chart', 'potential_ticks_chart'):
+            self.assertTrue(data[key])
+            for row in data[key]:
+                self.assertEqual(row['mean_color'], analytics._mean_color(row['color']))
+
 
 class AnalyticsTests(AnalyticsBase):
+    def test_potential_and_lost_points_follow_official_results_and_exclude_bonuses(self):
+        # NOR è sia poleman sia vincitore, LEC secondo, VER terzo.
+        # Ogni giocatore può ottenere 7+3+4 = 14 punti base.
+        self.submit(self.ada, self.pole, self.qualification)
+        self.submit(self.ada, self.race, self.podium)
+        self.submit(self.bruno, self.race, self.data(self.race, P1='HAM', P2='LEC', P3='NOR'))
+        self.close(self.pole)
+        self.close(self.race)
+        initial = report(self.ada, self.season)
+        self.assertTrue(all(row['points'] == 0 for row in initial['potential_drivers']))
+        self.assertEqual(initial['potential_voter_count'], 2)
+        for key in ('potential_points_chart', 'potential_ticks_chart'):
+            self.assertTrue(all(row['width'] == row['mean_width'] == row['personal_width'] == 0
+                                and row['mean'] == 0 for row in initial[key]))
+        self.assertEqual(initial['my_lost_totals'], {'potential': 0, 'base': 0, 'lost': 0})
+        self.assertEqual(initial['my_lost_tick_totals'], {'potential': 0, 'base': 0, 'lost': 0})
+        self.assertEqual(initial['my_lost_drivers'], [])
+        self.assertEqual(initial['my_lost_tick_drivers'], [])
+
+        publish(self.ada, self.pole, self.qualification)
+        pole_only = report(self.ada, self.season)
+        self.assertEqual(pole_only['my_lost_tick_totals'], {'potential': 1, 'base': 1, 'lost': 0})
+        publish(self.ada, self.race, self.podium)
+        ada = report(self.ada, self.season)
+        bruno = report(self.bruno, self.season)
+        potential = {row['code']: row['points'] for row in ada['potential_drivers']}
+        self.assertEqual({code: potential[code] for code in ('NOR', 'LEC', 'VER', 'HAM')},
+                         {'NOR': 7, 'LEC': 3, 'VER': 4, 'HAM': 0})
+        self.assertEqual(sum(potential.values()), 14)
+        self.assertEqual(ada['potential_drivers'], bruno['potential_drivers'])
+        self.assertEqual((ada['potential_voter_count'], bruno['potential_voter_count']), (2, 2))
+        for key in ('potential_points_chart', 'potential_ticks_chart'):
+            def group_view(data):
+                return [(p['code'], p['points'], p['mean'], p['mean_width']) for p in data[key]]
+            self.assertEqual(group_view(ada), group_view(bruno))
+            for row in bruno[key]:
+                self.assertGreaterEqual(row['width'], row['mean_width'])
+                self.assertGreaterEqual(row['width'], row['personal_width'])
+        points = {row['code']: row for row in bruno['potential_points_chart']}
+        ticks = {row['code']: row for row in bruno['potential_ticks_chart']}
+        self.assertEqual(list(points)[:3], ['NOR', 'VER', 'LEC'])
+        self.assertEqual(list(ticks)[:3], ['NOR', 'LEC', 'VER'])
+        self.assertEqual((points['NOR']['points'], points['NOR']['mean'], points['NOR']['personal']), (7, 3.5, 0))
+        self.assertEqual((points['LEC']['points'], points['LEC']['mean'], points['LEC']['personal']), (3, 3, 3))
+        self.assertEqual((ticks['NOR']['points'], ticks['NOR']['mean'], ticks['NOR']['personal']), (4, 2, 0))
+        self.assertEqual((ticks['LEC']['points'], ticks['LEC']['mean'], ticks['LEC']['personal']), (2, 1.5, 1))
+        self.assertEqual((ticks['LEC']['mean_width'], ticks['LEC']['personal_width']), (37.5, 25))
+        self.assertEqual(bruno['potential_tick_scale'], 4)
+        self.assertEqual(ada['potential_drivers'][0]['code'], 'NOR')
+        self.assertEqual(ada['potential_drivers'][0]['width'], 100)
+        self.assertEqual(ada['potential_scale'], 7)
+        self.assertEqual(ada['my_lost_totals'], {'potential': 14, 'base': 14, 'lost': 0})
+        self.assertEqual(bruno['my_lost_totals'], {'potential': 14, 'base': 3, 'lost': 11})
+        self.assertEqual(ada['my_lost_drivers'], [])
+        self.assertEqual(ada['my_lost_tick_drivers'], [])
+        self.assertEqual(ada['my_lost_tick_totals'], {'potential': 8, 'base': 8, 'lost': 0})
+        self.assertEqual(bruno['my_lost_tick_totals'], {'potential': 8, 'base': 1, 'lost': 7})
+        self.assertEqual(ada['my_totals']['points'], 25)
+        rows = {row['code']: (row['potential'], row['base'], row['lost'])
+                for row in bruno['my_lost_drivers']}
+        self.assertEqual(rows['NOR'], (7, 0, 7))
+        self.assertNotIn('LEC', rows)
+        self.assertEqual(rows['VER'], (4, 0, 4))
+        self.assertEqual(list(rows), ['NOR', 'VER'])
+        self.assertEqual([(row['code'], row['potential'], row['base'], row['lost'])
+                          for row in bruno['my_lost_tick_drivers']],
+                         [('NOR', 4, 0, 4), ('VER', 2, 0, 2), ('LEC', 2, 1, 1)])
+
+        # PIA non è stato scelto da nessuno, ma dopo una rettifica è terzo.
+        corrected = self.data(self.race, P1='NOR', P2='LEC', P3='PIA')
+        for _ in range(2):
+            publish(self.ada, self.race, corrected)
+            data = report(self.ada, self.season)
+            potential = {row['code']: row['points'] for row in data['potential_drivers']}
+            self.assertEqual((potential['VER'], potential['PIA']), (0, 4))
+            self.assertEqual(data['my_lost_totals'], {'potential': 14, 'base': 10, 'lost': 4})
+            self.assertEqual(data['my_lost_tick_totals'], {'potential': 8, 'base': 3, 'lost': 5})
+            self.assertEqual([(row['code'], row['lost']) for row in data['my_lost_tick_drivers']],
+                             [('NOR', 2), ('PIA', 2), ('LEC', 1)])
+        cancel_session(self.ada, self.pole)
+        data = report(self.ada, self.season)
+        self.assertEqual(data['my_lost_totals'], {'potential': 9, 'base': 5, 'lost': 4})
+        self.assertEqual(data['my_lost_tick_totals'], {'potential': 6, 'base': 2, 'lost': 4})
+        self.assertEqual(sum(row['points'] for row in data['potential_drivers']), 9)
+
+        # Un'altra stagione non eredita i risultati né i punti personali.
+        other = report(self.ada, Season.objects.create(year=2026))
+        self.assertEqual(other['my_lost_totals'], {'potential': 0, 'base': 0, 'lost': 0})
+        self.assertEqual(other['my_lost_tick_totals'], {'potential': 0, 'base': 0, 'lost': 0})
+        self.assertEqual(sum(row['points'] for row in other['potential_drivers']), 0)
+
+    def test_potential_independent_of_predictions_and_lost_points_private(self):
+        self.close(self.pole)
+        publish(self.ada, self.pole, self.qualification)
+        data = report(self.bruno, self.season)
+        self.assertEqual(data['potential_voter_count'], 0)
+        for key in ('potential_points_chart', 'potential_ticks_chart'):
+            self.assertTrue(all(row['mean'] is None and row['mean_width'] is None
+                                and row['personal'] == 0 for row in data[key]))
+        self.assertEqual(data['my_lost_totals'], {'potential': 5, 'base': 0, 'lost': 5})
+        self.assertEqual(data['my_lost_tick_totals'], {'potential': 1, 'base': 0, 'lost': 1})
+        self.submit(self.ada, self.race, self.data(self.race, P1='HAM', P2='NOR', P3='LEC'))
+        # Un voto aperto di un altro partecipante non può modificare alcuna statistica.
+        self.assertEqual(data, report(self.bruno, self.season))
+        self.submit(self.bruno, self.race, self.podium)
+        self.close(self.race)
+        publish(self.ada, self.race, self.podium)
+        self.client.force_login(self.ada.user)
+        response = self.client.get(reverse('my_drivers'), {'member': self.bruno.pk})
+        self.assertEqual(response.context['my_lost_totals'], {'potential': 14, 'base': 0, 'lost': 14})
+        self.assertEqual(response.context['my_lost_tick_totals'], {'potential': 8, 'base': 0, 'lost': 8})
+        self.client.force_login(self.bruno.user)
+        response = self.client.get(reverse('my_drivers'), {'member': self.ada.pk})
+        self.assertEqual(response.context['my_lost_totals'], {'potential': 14, 'base': 9, 'lost': 5})
+        self.assertEqual(response.context['my_lost_tick_totals'], {'potential': 8, 'base': 6, 'lost': 2})
+
+    def test_lost_points_sorted_by_loss_instead_of_available_points(self):
+        self.submit(self.ada, self.pole, self.qualification)
+        self.close(self.pole)
+        self.close(self.race)
+        publish(self.ada, self.pole, self.qualification)
+        publish(self.ada, self.race, self.podium)
+        data = report(self.ada, self.season)
+        self.assertEqual([(row['code'], row['potential'], row['lost'])
+                          for row in data['my_lost_drivers']],
+                         [('VER', 4, 4), ('LEC', 3, 3), ('NOR', 7, 2)])
+        self.assertEqual(data['my_lost_totals'], {'potential': 14, 'base': 5, 'lost': 9})
+        self.assertEqual(data['my_lost_tick_totals'], {'potential': 8, 'base': 1, 'lost': 7})
+
+    def test_potential_chart_uses_all_closed_voters_as_mean_denominator(self):
+        # 17 pole di NOR = 85 punti disponibili. Sette votanti, uno sempre
+        # errato, e un ottavo iscritto senza pronostici chiusi. I 40 centri
+        # valgono 200 punti base: media 28,571..., Ada 30.
+        members = [self.ada, self.bruno]
+        for i in range(6):
+            members.append(Membership.objects.create(
+                league=self.ada.league, user=get_user_model().objects.create_user(f'pilota{i}'),
+            ))
+        counts = [6, 8, 7, 7, 6, 6, 0]
+        winner = self.pole.entries.get(driver__code='NOR')
+        loser = self.pole.entries.get(driver__code='HAM')
+        for index in range(17):
+            weekend = Weekend.objects.create(season=self.season, round_no=3 + index, name='GP')
+            window = VotingWindow.objects.create(
+                opens_at=self.now - timedelta(days=1), closes_at=self.now + timedelta(days=1),
+            )
+            pole = Session.objects.create(weekend=weekend, kind='pole', window=window)
+            for entry in (winner, loser):
+                SessionEntry.objects.create(session=pole, driver=entry.driver, team=entry.team, number=entry.number)
+            for member, centers in zip(members[:7], counts):
+                if index < centers:
+                    self.submit(member, pole, self.data(pole, pole='NOR'))
+                elif centers == 0 and index == 0:
+                    self.submit(member, pole, self.data(pole, pole='HAM'))
+            self.close(pole)
+            publish(self.ada, pole, self.data(pole, pole='NOR'))
+
+        data = report(self.ada, self.season)
+        self.assertEqual(data['potential_voter_count'], 7)
+        points = data['potential_points_chart'][0]
+        ticks = data['potential_ticks_chart'][0]
+        self.assertEqual((points['code'], points['points'], points['personal']), ('NOR', 85, 30))
+        self.assertAlmostEqual(points['mean'], 200 / 7)
+        self.assertEqual(round(points['mean'], 1), 28.6)
+        self.assertAlmostEqual(points['mean_width'], 100 * (200 / 7) / 85)
+        self.assertAlmostEqual(points['personal_width'], 100 * 30 / 85)
+        self.assertEqual((ticks['code'], ticks['points'], ticks['personal']), ('NOR', 17, 6))
+        self.assertAlmostEqual(ticks['mean'], 40 / 7)
+        self.assertAlmostEqual(ticks['mean_width'], points['mean_width'])
+        self.assertAlmostEqual(ticks['personal_width'], points['personal_width'])
+        own = report(members[-1], self.season)['potential_points_chart'][0]
+        self.assertEqual(own['personal'], 0)
+        self.assertEqual(own['mean'], points['mean'])
+
     def test_imported_historical_player_only_appears_in_archived_season(self):
         historic = Membership.objects.create(
             user=get_user_model().objects.create_user('storico'),
@@ -130,7 +351,7 @@ class AnalyticsTests(AnalyticsBase):
         publish(self.ada, self.joint_pole, self.joint)
         publish(self.ada, self.joint_race, self.joint)
 
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             data = report(self.ada, self.season)
         self.assertEqual([p['rank'] for p in data['ranking']], [1, 1])
         self.assertEqual([p['name'] for p in data['pairs'] if p['rank'] == 1], ['ada', 'bruno'])
@@ -646,7 +867,11 @@ class OwnerRequestsTests(AnalyticsBase):
                 f'<input type="radio" name="vista-{name}" id="vista-{name}-totali" value="totali" checked>', html)
             self.assertInHTML(
                 f'<input type="radio" name="vista-{name}" id="vista-{name}-media" value="media">', html)
-        self.assertEqual(html.count('<fieldset class="mode-switch">'), 2)
+        self.assertEqual(html.count('<fieldset class="mode-switch">'), 3)
+        self.assertInHTML(
+            '<input type="radio" name="vista-potenziale" id="vista-potenziale-punti" value="punti" checked>', html)
+        self.assertInHTML(
+            '<input type="radio" name="vista-potenziale" id="vista-potenziale-tick" value="tick">', html)
         # Senza JavaScript la vista Totali precede quella Per scelta nel documento.
         self.assertLess(html.index('class="mode-total"'), html.index('class="mode-avg"'))
 

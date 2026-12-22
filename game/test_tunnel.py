@@ -1,8 +1,11 @@
 import importlib
 import importlib.util
+import json
 import os
 import re
+import ssl
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
@@ -419,6 +422,220 @@ class RunTunnelScriptTests(SimpleTestCase):
             self.assertFalse(self.script.dns_ready(HOST, timeout=0.01))
         with mock.patch.object(self.script.socket, 'getaddrinfo', return_value=[mock.sentinel.address]):
             self.assertTrue(self.script.dns_ready(HOST, timeout=1))
+
+    def test_pinned_https_preserves_hostname_and_certificate_validation(self):
+        destination = '203.0.113.10'
+        with mock.patch.object(self.script.socket, 'create_connection') as connect, \
+                mock.patch.object(ssl.SSLContext, 'wrap_socket') as wrap:
+            connection = self.script.PinnedHTTPSConnection(HOST, destination, timeout=2)
+            self.assertEqual(connection.host, HOST)
+            self.assertTrue(connection._context.check_hostname)
+            self.assertEqual(connection._context.verify_mode, ssl.CERT_REQUIRED)
+            connection.request('GET', '/login/')
+        self.assertEqual(connect.call_args.args[0], (destination, 443))
+        self.assertEqual(wrap.call_args.kwargs['server_hostname'], HOST)
+        wire = b''.join(call.args[0] for call in wrap.return_value.sendall.call_args_list)
+        self.assertIn(f'Host: {HOST}\r\n'.encode(), wire)
+        self.assertIn(b'GET /login/ HTTP/1.1', wire)
+
+    def test_https_requires_login_from_origin(self):
+        login = b'<input id="id_username"><input id="id_password">'
+        for status, body, expected in [
+            (200, login, True),
+            (200, b'<html>Cloudflare interstitial</html>', False),
+            (302, login, False),
+            (502, login, False),
+            (530, login, False),
+        ]:
+            with self.subTest(status=status, body=body), \
+                    mock.patch.object(self.script, 'PinnedHTTPSConnection') as constructor:
+                connection = constructor.return_value
+                response = connection.getresponse.return_value
+                response.status = status
+                response.read.return_value = body
+                self.assertEqual(self.script.https_ready(HOST, ['203.0.113.10']), expected)
+                self.assertEqual(connection.request.call_args.args[:2], ('GET', '/login/'))
+                connection.close.assert_called_once()
+
+    def test_https_rejects_bad_certificate_and_can_try_another_address(self):
+        bad, good = mock.Mock(), mock.Mock()
+        bad.request.side_effect = ssl.SSLCertVerificationError('hostname mismatch')
+        good.getresponse.return_value.status = 200
+        good.getresponse.return_value.read.return_value = (
+            b'<input id="id_username"><input id="id_password">')
+        with mock.patch.object(self.script, 'PinnedHTTPSConnection',
+                               side_effect=[bad, good]) as constructor:
+            self.assertTrue(self.script.https_ready(HOST, ['203.0.113.10', '203.0.113.11']))
+        self.assertEqual(constructor.call_count, 2)
+        bad.close.assert_called_once()
+        good.close.assert_called_once()
+        with mock.patch.object(self.script, 'PinnedHTTPSConnection', return_value=bad):
+            self.assertFalse(self.script.https_ready(HOST, ['203.0.113.10']))
+
+    def test_probe_uses_public_resolver_when_local_dns_is_stale(self):
+        public = ['203.0.113.10']
+        with mock.patch.object(self.script, 'local_addresses', return_value=[]), \
+                mock.patch.object(self.script, 'public_addresses', return_value=public) as resolve, \
+                mock.patch.object(self.script, 'https_ready',
+                                  side_effect=lambda host, ips: bool(ips)) as https:
+            self.assertEqual(self.script.probe_tunnel(HOST), 'public')
+        resolve.assert_called_once_with(HOST)
+        https.assert_any_call(HOST, public)
+
+    def test_probe_prefers_working_local_dns_and_rejects_unreachable_public_dns(self):
+        with mock.patch.object(self.script, 'local_addresses', return_value=['203.0.113.10']), \
+                mock.patch.object(self.script, 'public_addresses', return_value=['203.0.113.11']) as resolve, \
+                mock.patch.object(self.script, 'https_ready', return_value=True) as https:
+            self.assertEqual(self.script.probe_tunnel(HOST), 'local')
+            resolve.assert_not_called()
+            https.return_value = False
+            self.assertIsNone(self.script.probe_tunnel(HOST))
+            resolve.assert_called_once_with(HOST)
+
+    def test_dns_resolution_alone_does_not_make_http_502_invitable(self):
+        with mock.patch.object(self.script, 'local_addresses', return_value=['104.16.0.1']), \
+                mock.patch.object(self.script, 'public_addresses', return_value=['104.16.0.2']), \
+                mock.patch.object(self.script, 'PinnedHTTPSConnection') as constructor:
+            constructor.return_value.getresponse.return_value.status = 502
+            status = self.script.probe_tunnel(HOST)
+        self.assertIsNone(status)
+        self.assertEqual(constructor.call_count, 2)
+        with mock.patch('sys.stdout', new_callable=StringIO) as out:
+            self.script.print_tunnel_status(HOST, status)
+        self.assertIn('Link da verificare', out.getvalue())
+        self.assertNotIn('Link di invito', out.getvalue())
+
+    def test_public_dns_falls_back_to_second_resolver_and_filters_bad_answers(self):
+        first, second = mock.Mock(), mock.Mock()
+        first.getresponse.return_value.status = 200
+        first.getresponse.return_value.read.return_value = b'{"Status":3}'
+        second.getresponse.return_value.status = 200
+        second.getresponse.return_value.read.return_value = json.dumps({
+            'Status': 0,
+            'Answer': [
+                {'type': 5, 'data': 'edge.example.'},
+                {'type': 1, 'data': '104.16.0.1'},
+                {'type': 1, 'data': '127.0.0.1'},
+                {'type': 1, 'data': 'invalid'},
+                {'type': 1, 'data': '104.16.0.2'},
+            ],
+        }).encode()
+        with mock.patch.object(self.script, 'PinnedHTTPSConnection',
+                               side_effect=[first, second]) as constructor:
+            self.assertEqual(self.script.public_addresses(HOST), ['104.16.0.1', '104.16.0.2'])
+        self.assertEqual(constructor.call_count, 2)
+        self.assertEqual(constructor.call_args_list[0].args[:2], ('cloudflare-dns.com', '1.1.1.1'))
+        self.assertEqual(constructor.call_args_list[1].args[:2], ('dns.google', '8.8.8.8'))
+        for connection in (first, second):
+            self.assertIn(HOST, connection.request.call_args.args[1])
+            connection.close.assert_called_once()
+
+    def test_public_dns_does_not_accept_http_errors_or_malformed_json(self):
+        first, second = mock.Mock(), mock.Mock()
+        first.getresponse.return_value.status = 503
+        first.getresponse.return_value.read.return_value = b'{"Status":0}'
+        second.getresponse.return_value.status = 200
+        second.getresponse.return_value.read.return_value = b'<!DOCTYPE html>'
+        with mock.patch.object(self.script, 'PinnedHTTPSConnection', side_effect=[first, second]):
+            self.assertEqual(self.script.public_addresses(HOST), [])
+        first.close.assert_called_once()
+        second.close.assert_called_once()
+
+    def test_monitor_reports_recovery_without_restart_or_rotating_link(self):
+        tunnel, server = mock.Mock(), mock.Mock()
+        tunnel.poll.return_value = None
+        server.poll.return_value = None
+        elapsed = 0
+
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            if elapsed > self.script.PROBE_INTERVAL * 2 + self.script.HEALTHY_PROBE_INTERVAL:
+                raise self.script.Stop
+
+        def instant_worker(*, target, daemon):
+            worker = mock.Mock()
+            worker.start.side_effect = target
+            worker.is_alive.return_value = False
+            return worker
+
+        with mock.patch.object(self.script.socket, 'socket'), \
+                mock.patch.object(self.script.subprocess, 'Popen',
+                                  side_effect=[tunnel, server]) as popen, \
+                mock.patch.object(self.script, 'wait_for_tunnel', return_value=HOST), \
+                mock.patch.object(self.script, 'server_ready', return_value=True), \
+                mock.patch.object(self.script, 'probe_tunnel',
+                                  side_effect=[None, 'public', 'local', 'local', 'local']) as probe, \
+                mock.patch.object(self.script.threading, 'Thread', side_effect=instant_worker), \
+                mock.patch.object(self.script.time, 'monotonic', side_effect=lambda: elapsed), \
+                mock.patch.object(self.script.time, 'sleep', side_effect=sleep), \
+                mock.patch('sys.stdout', new_callable=StringIO) as out:
+            with self.assertRaises(self.script.Stop):
+                self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake')
+        self.assertEqual(popen.call_count, 2)
+        self.assertGreaterEqual(probe.call_count, 3)
+        self.assertTrue(all(call.args == (HOST,) for call in probe.call_args_list))
+        self.assertIn('Link da verificare', out.getvalue())
+        self.assertEqual(out.getvalue().count('Link di invito'), 2)
+        self.assertIn(f'https://{HOST}/', out.getvalue())
+        tunnel.terminate.assert_called_once()
+        server.terminate.assert_called_once()
+
+    def test_slow_probe_reports_pending_and_does_not_prevent_child_cleanup(self):
+        tunnel, server = mock.Mock(), mock.Mock()
+        server.poll.return_value = None
+        worker = mock.Mock()
+        worker.is_alive.return_value = True
+        elapsed = 0
+
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        def tunnel_poll():
+            return 1 if elapsed > self.script.PROBE_DEADLINE + self.script.PROBE_INTERVAL * 2 else None
+
+        tunnel.poll.side_effect = tunnel_poll
+        with mock.patch.object(self.script.socket, 'socket'), \
+                mock.patch.object(self.script.subprocess, 'Popen',
+                                  side_effect=[tunnel, server]) as popen, \
+                mock.patch.object(self.script, 'wait_for_tunnel', return_value=HOST), \
+                mock.patch.object(self.script, 'server_ready', return_value=True), \
+                mock.patch.object(self.script.threading, 'Thread', return_value=worker) as thread, \
+                mock.patch.object(self.script.time, 'monotonic', side_effect=lambda: elapsed), \
+                mock.patch.object(self.script.time, 'sleep', side_effect=sleep), \
+                mock.patch('sys.stdout', new_callable=StringIO) as out, \
+                mock.patch('sys.stderr', new_callable=StringIO) as err:
+            self.assertEqual(self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake'), 2)
+        self.assertEqual(popen.call_count, 2)
+        thread.assert_called_once()
+        self.assertEqual(out.getvalue().count('Link da verificare'), 1)
+        self.assertNotIn('Link di invito', out.getvalue())
+        self.assertIn('Il tunnel si è chiuso', err.getvalue())
+        tunnel.terminate.assert_not_called()
+        server.terminate.assert_called_once()
+
+    def test_local_resolver_timeout_does_not_block_tunnel(self):
+        done = threading.Event()
+
+        def blocked(*args, **kwargs):
+            done.wait(3)
+            return [(2, 1, 6, '', ('104.16.0.1', 443))]
+
+        try:
+            with mock.patch.object(self.script.socket, 'getaddrinfo',
+                                   side_effect=blocked) as resolve:
+                self.assertEqual(self.script.local_addresses(HOST, timeout=0.01), [])
+                self.assertEqual(self.script.local_addresses(HOST, timeout=0.01), [])
+                resolve.assert_called_once()
+                done.set()
+                self.assertEqual(self.script.local_addresses(HOST, timeout=1), ['104.16.0.1'])
+                resolve.return_value = [(2, 1, 6, '', ('104.16.0.2', 443))]
+                resolve.side_effect = None
+                self.assertEqual(self.script.local_addresses(HOST, timeout=1), ['104.16.0.2'])
+                self.assertEqual(resolve.call_count, 2)
+        finally:
+            done.set()
 
     def test_server_listens_only_on_inherited_local_socket(self):
         command = self.script.server_command(7, 2)

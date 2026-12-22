@@ -16,6 +16,8 @@ fuga (sigla, cognome, data-*, title, JSON, commenti, ordine) passa inosservata.
 import re
 from datetime import timedelta
 from html import unescape
+from itertools import count
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -78,6 +80,13 @@ class UIBase(TestCase):
         }
         self.season = Season.objects.create(year=2026)
         self.now = timezone.now()
+        # Le scadenze dei test dipendono solo dall'ordine degli eventi.
+        # Disaccoppia quest'ordine dagli aggiustamenti dell'orologio del PC.
+        ticks = count()
+        self.enterContext(patch(
+            'django.utils.timezone.now',
+            side_effect=lambda: self.now + timedelta(microseconds=next(ticks)),
+        ))
 
     # --- costruzione -------------------------------------------------------
     def window(self):
@@ -715,10 +724,17 @@ class MyDriversTests(ChampionWeekend):
             'Zorzi AAA 2 10 0 10', 'Ciampi CCC 1 3 0 3', 'Bianchi BBB 1 2 0 2', 'Doria DDD 1 0 0 0',
         ])
         self.assertEqual(total, 'Totale 5 15 0 15')
-        # Nessun voto di sessioni senza esito (Spa) né di altri giocatori.
+        # La prima tabella contiene solo voti propri con esito.
         main = html.split('<main', 1)[1]
+        own_table = main.split('id="punti-persi"', 1)[0]
         for needle in ('FFF', 'Ferri', 'GGG', 'Gialli', 'bruno', 'carla', 'EEE', 'Esposito'):
-            self.assertIsNone(re.search(rf'\b{needle}\b', main), needle)
+            self.assertIsNone(re.search(rf'\b{needle}\b', own_table), needle)
+        # La seconda include la griglia pubblica e solo i punti base del titolare.
+        lost_rows, lost_total = self.my_rows(main.split('id="punti-persi"', 1)[1])
+        self.assertIn('Esposito EEE 4 0 4', lost_rows)
+        self.assertEqual(lost_rows, ['Esposito EEE 4 0 4'])
+        self.assertEqual(lost_total, 'Totale stagione 19 15 4')
+        self.assertNotRegex(main, r'\b(bruno|carla)\b')
         standings = report(self.ada, self.season)['ranking']
         self.assertEqual(next(p['total'] for p in standings if p['me']), 15)
 
@@ -735,13 +751,15 @@ class MyDriversTests(ChampionWeekend):
             HTTP_REMOTE_USER='bruno',
         )
         self.assertEqual(normalize(got.content.decode()), baseline)
-        # Pagina di Bruno: solo GGG come scelta propria, Ada non compare.
+        # Pagina di Bruno: i suoi risultati, Ada non compare.
         bruno_html = self.page('bruno', reverse('my_drivers')).content.decode()
         bruno_main = bruno_html.split('<main', 1)[1]
         self.assertIn('Gialli', bruno_main)
         self.assertIsNone(re.search(r'\bada\b', bruno_main))
         bruno_total = next(p['total'] for p in report(self.bruno, self.season)['ranking'] if p['me'])
         self.assertIn(f'<strong>{bruno_total}</strong>', bruno_html.split('<tfoot>')[1])
+        self.assertEqual(self.my_rows(bruno_main.split('id="punti-persi"', 1)[1])[1],
+                         'Totale stagione 19 5 14')
 
     def test_archived_season_param_shows_only_own_data(self):
         self.build_rest()
@@ -758,7 +776,11 @@ class MyDriversTests(ChampionWeekend):
         rows, total = self.my_rows(html)
         self.assertEqual(rows, ['Zorzi AAA 1 0 0 0'])
         self.assertEqual(total, 'Totale 1 0 0 0')
-        self.assertNotIn('Gialli', html.split('<main', 1)[1])
+        own_table, lost_table = html.split('<main', 1)[1].split('id="punti-persi"', 1)
+        self.assertNotIn('Gialli', own_table)
+        lost_rows, lost_total = self.my_rows(lost_table)
+        self.assertIn('Gialli GGG 5 0 5', lost_rows)
+        self.assertEqual(lost_total, 'Totale stagione 5 0 5')
         self.assertEqual(self.client.get(reverse('my_drivers') + '?stagione=1999').status_code, 404)
 
     def test_access_control(self):

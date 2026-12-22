@@ -118,7 +118,9 @@ poetry run python scripts/run_tunnel.py
 
 Lo script applica le migrazioni, avvia Gunicorn su `127.0.0.1`, apre il tunnel e stampa il link da inviare agli amici. Usa `.local/cloudflared-phone` se presente, altrimenti `cloudflared` nel PATH (scaricabile dalle [istruzioni Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)). Puoi indicare un eseguibile esplicitamente con `--cloudflared PERCORSO`.
 
-Apri il link stampato da un secondo dispositivo, preferibilmente un telefono sulla rete mobile, e verifica che compaia la pagina di accesso. Lo script attende la connessione Cloudflare e controlla la risoluzione DNS. Se stampa «Link da verificare», lascia il tunnel attivo e prova il link da rete mobile prima di inviarlo. Se compare HTTP 429 durante l’avvio del tunnel, Cloudflare sta limitando le richieste di creazione: attendi prima di riprovare. Dopo il login controlla calendario, classifica, cambio lingua e pagina Account. Gli indirizzi diretti delle pagine richiedono un account iscritto. Condividi il link e le credenziali iniziali individuali privatamente.
+Lo script attende la connessione Cloudflare e verifica la pagina di accesso pubblica via HTTPS. Se il DNS locale non risponde, prova anche con resolver pubblici, mantenendo la verifica del certificato TLS sul nome del sito. Se il collegamento è ancora in attesa, lo script continua automaticamente le verifiche sullo stesso indirizzo. Lascia il terminale aperto e attendi «Link di invito». Il messaggio distingue anche il caso in cui il sito funziona tramite un resolver pubblico ma il PC ha ancora problemi di DNS. La verifica del resolver pubblico riguarda lo script e non modifica il DNS del PC.
+
+Apri il link da un secondo dispositivo, preferibilmente un telefono sulla rete mobile, e verifica che compaia la pagina di accesso. Se compare HTTP 429 durante l’avvio del tunnel, Cloudflare sta limitando le richieste di creazione: attendi prima di riprovare. Dopo il login controlla calendario, classifica, cambio lingua e pagina Account. Gli indirizzi diretti delle pagine richiedono un account iscritto. Condividi il link e le credenziali iniziali individuali privatamente.
 
 Lascia il terminale aperto durante la prova. Per fermare tutto premi `Ctrl+C` nel terminale. Al riavvio comunica il nuovo link. Il database persiste anche dopo lo spegnimento del PC.
 
@@ -136,8 +138,19 @@ poetry run python manage.py giocatori --settings=config.settings_tunnel disattiv
 
 La password precedente è conservata soltanto sotto forma di hash, quindi non è leggibile dal database. `reimposta` stampa una nuova password e invalida le sessioni precedenti del giocatore. I voti e i punti rimangono associati alla sua identità. `disattiva` impedisce ulteriori accessi preservando lo storico.
 
+In alternativa, `scripts/run_read_database.py` riceve direttamente il file del database:
+
+```bash
+poetry run python scripts/run_read_database.py list_users gruppo.sqlite3
+poetry run python scripts/run_read_database.py recover_user_password gruppo.sqlite3
+poetry run python scripts/run_read_database.py recover_user_password gruppo.sqlite3 AMICO --reset
+poetry run python scripts/run_read_database.py read_database gruppo.sqlite3 --tabella game_season
+```
+
+`recover_user_password` stampa nome utente e password per chi usa ancora quella salvata in `.local/storico-2026-credenziali.json` (o nel file indicato con `--credenziali`). Per gli altri indica «non recuperabile»: con `--reset` si genera e si stampa una nuova password. Solo `--reset` modifica il database. `read_database` richiede pandas, incluso nel gruppo Poetry `analisi`, e mostra anche dati riservati come gli hash.
+
 ### 4. Limiti della prova e hosting successivo
 
 Chi conosce l'URL può raggiungere il login. Il tunnel limita gli invii al login a 12 per indirizzo IP in 60 secondi. Cloudflare termina la connessione HTTPS e inoltra il traffico a questo PC. Se il calendario è vuoto, prepara la stagione come descritto sopra. Spegni il tunnel quando non serve.
 
-Dopo l'MVP, un Cloudflare Tunnel con un nome stabile consentirà di mantenere lo stesso indirizzo. Per avere il gioco sempre disponibile occorre inoltre far girare Django e il database su una macchina sempre raggiungibile. I Quick Tunnel sono destinati a prove temporanee ([documentazione Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)).
+Dopo l'MVP, un Cloudflare Tunnel con un nome stabile consentirà di mantenere lo stesso indirizzo. Per configurarlo servono un account Cloudflare e un dominio gestito da Cloudflare. Per avere il gioco sempre disponibile occorre inoltre far girare Django e il database su una macchina sempre raggiungibile. I Quick Tunnel sono destinati a prove temporanee e Cloudflare non garantisce la loro disponibilità ([documentazione Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)).
