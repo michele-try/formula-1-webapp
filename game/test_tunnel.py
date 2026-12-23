@@ -3,10 +3,12 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import ssl
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -409,7 +411,8 @@ class RunTunnelScriptTests(SimpleTestCase):
                 mock.patch.object(self.script.subprocess, 'Popen', side_effect=fake_cloudflared) as popen, \
                 mock.patch('sys.stderr', new_callable=StringIO) as err, \
                 mock.patch('sys.stdout', new_callable=StringIO) as out:
-            code = self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake')
+            with mock.patch.object(self.script, 'rate_limit_seconds', return_value=None):
+                code = self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake')
         self.assertEqual(code, 2)
         self.assertIn('HTTP 429', err.getvalue())
         self.assertNotIn('Link di invito', out.getvalue())
@@ -614,6 +617,152 @@ class RunTunnelScriptTests(SimpleTestCase):
         self.assertIn('Il tunnel si è chiuso', err.getvalue())
         tunnel.terminate.assert_not_called()
         server.terminate.assert_called_once()
+
+    def simulate_run(self, probes, stop_at, hosts, options=()):
+        """Esegue run() con orologio finto; probes(host, secondi) decide l'esito."""
+        elapsed, events, children = 0, [], []
+
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            events.append(('sleep', seconds))
+            if elapsed >= stop_at:
+                raise self.script.Stop
+
+        def popen(command, **kwargs):
+            child = mock.Mock()
+            child.poll.return_value = None
+            child.terminate.side_effect = lambda: events.append(('stop', command[0]))
+            children.append(child)
+            events.append(('start', command[0]))
+            return child
+
+        def instant_worker(*args, target, **kwargs):
+            worker = mock.Mock()
+            worker.start.side_effect = target
+            worker.is_alive.return_value = False
+            return worker
+
+        with mock.patch.object(self.script.socket, 'socket'), \
+                mock.patch.object(self.script.subprocess, 'Popen', side_effect=popen), \
+                mock.patch.object(self.script, 'wait_for_tunnel', side_effect=hosts), \
+                mock.patch.object(self.script, 'server_ready', return_value=True), \
+                mock.patch.object(self.script, 'server_command', return_value=['server']), \
+                mock.patch.object(self.script, 'probe_tunnel',
+                                  side_effect=lambda host: probes(host, elapsed)), \
+                mock.patch.object(self.script.threading, 'Thread', side_effect=instant_worker), \
+                mock.patch.object(self.script.time, 'monotonic', side_effect=lambda: elapsed), \
+                mock.patch.object(self.script.time, 'sleep', side_effect=sleep), \
+                mock.patch('sys.stdout', new_callable=StringIO) as out:
+            with self.assertRaises(self.script.Stop):
+                self.script.run(self.script.parse_args(list(options)), Path('prova.sqlite3'), 'tunnel')
+        for child in children:
+            child.terminate.assert_called_once()
+        return out.getvalue(), [event for event in events if event[0] != 'sleep'], events
+
+    def test_unreachable_link_opens_new_tunnel_after_stopping_the_old_one(self):
+        other = 'secondo-tunnel.trycloudflare.com'
+        out, processes, events = self.simulate_run(
+            lambda host, now: 'public' if host == other else None, 1000, [HOST, other])
+        self.assertEqual(processes, [
+            ('start', 'tunnel'), ('start', 'server'), ('stop', 'tunnel'), ('stop', 'server'),
+        ] * 2)
+        restart = events.index(('stop', 'server'))
+        self.assertEqual(events[restart + 1], ('sleep', self.script.RETRY_PAUSE))
+        self.assertNotIn(f'Link di invito per gli amici iscritti: https://{HOST}/', out)
+        self.assertEqual(out.count(f'Link di invito per gli amici iscritti: https://{other}/'), 1)
+
+    def test_verified_link_is_never_replaced_even_after_long_outage(self):
+        out, processes, _ = self.simulate_run(
+            lambda host, now: 'local' if now < 30 else None, 5000, [HOST])
+        self.assertEqual(processes.count(('start', 'tunnel')), 1)
+        self.assertIn('non risponde più', out)
+
+    def test_link_found_near_the_end_of_trial_is_kept(self):
+        _, processes, _ = self.simulate_run(
+            lambda host, now: 'public' if now >= 65 else None, 1000, [HOST],
+            ['--prova-link', '70'])
+        self.assertEqual(processes.count(('start', 'tunnel')), 1)
+
+    def finish_run(self, outcomes):
+        """Esegue run() con un esito per tentativo; restituisce codice, avvii, pause, errori."""
+        with mock.patch.object(self.script, 'serve_tunnel', side_effect=outcomes) as serve, \
+                mock.patch.object(self.script, 'rate_limit_seconds', return_value=3111) as limit, \
+                mock.patch.object(self.script.time, 'sleep') as sleep, \
+                mock.patch('sys.stdout', new_callable=StringIO), \
+                mock.patch('sys.stderr', new_callable=StringIO) as err:
+            code = self.script.run(self.script.parse_args([]), Path('prova.sqlite3'), 'fake')
+        self.limit_requests = limit.call_count
+        return code, serve.call_count, [c.args[0] for c in sleep.call_args_list], err.getvalue()
+
+    def test_stops_after_three_failed_links(self):
+        code, starts, pauses, err = self.finish_run([self.script.LinkUnreachable] * 4)
+        self.assertEqual((code, starts, pauses), (2, 3, [1, 1]))
+        self.assertIn('Nessun link funzionante in 3 tentativi', err)
+
+    def test_connection_failures_count_as_attempts(self):
+        failed = self.script.TunnelFailed('i/o timeout')
+        self.assertEqual(self.finish_run([self.script.LinkUnreachable, failed, failed, failed])[:3],
+                         (2, 3, [1, 5]))
+        self.assertEqual(self.finish_run([failed])[:3], (2, 1, []))
+
+    def test_rate_limit_stops_at_once_and_tells_when_to_retry(self):
+        limited = self.script.RateLimited('429')
+        code, starts, _, err = self.finish_run([self.script.LinkUnreachable, limited])
+        self.assertEqual((code, starts, self.limit_requests), (2, 2, 1))
+        self.assertRegex(err, r'Riprova dopo le \d\d:\d\d')
+
+    def test_rate_limit_message_time(self):
+        message = self.script.rate_limit_message
+        self.assertIn('dopo le 17:36;', message(3111, datetime(2026, 12, 23, 16, 43, 15)))
+        self.assertIn('dopo le 00:21 del 24/12;', message(3600, datetime(2026, 12, 23, 23, 20)))
+        self.assertIn('almeno un’ora', message(None, datetime(2026, 12, 23, 16, 43)))
+
+    def test_rate_limit_seconds_reads_retry_after(self):
+        for status, header, expected in [
+            (429, '3111', 3111), (429, None, None), (429, 'domani', None), (200, '5', None),
+        ]:
+            with self.subTest(status=status, header=header), \
+                    mock.patch.object(self.script.http.client, 'HTTPSConnection') as connection:
+                response = connection.return_value.getresponse.return_value
+                response.status, response.getheader.return_value = status, header
+                self.assertEqual(self.script.rate_limit_seconds(), expected)
+                connection.return_value.close.assert_called_once()
+        with mock.patch.object(self.script.http.client, 'HTTPSConnection') as connection:
+            connection.return_value.request.side_effect = OSError
+            self.assertIsNone(self.script.rate_limit_seconds())
+
+    def with_stop_handlers(self):
+        for signum in self.script.STOP_SIGNALS:
+            self.addCleanup(signal.signal, signum, signal.signal(signum, self.script.on_signal))
+        # Un thread vivo può ricevere il segnale al posto di quello principale.
+        done = threading.Event()
+        worker = threading.Thread(target=done.wait, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(done.set)
+
+    def test_stop_signal_during_cleanup_waits_for_every_child(self):
+        self.with_stop_handlers()
+        first, second = mock.Mock(), mock.Mock()
+        first.poll.return_value = second.poll.return_value = None
+        first.terminate.side_effect = lambda: os.kill(os.getpid(), signal.SIGTERM)
+        with self.assertRaises(self.script.Stop):
+            self.script.stop_all([first, second])
+        second.terminate.assert_called_once()
+
+    def test_stop_signal_during_start_registers_child_first(self):
+        self.with_stop_handlers()
+        child, children = mock.Mock(), []
+
+        def popen(command):
+            os.kill(os.getpid(), signal.SIGHUP)
+            return child
+
+        with mock.patch.object(self.script.subprocess, 'Popen', side_effect=popen), \
+                self.assertRaises(self.script.Stop):
+            self.script.start_child(children, ['tunnel'])
+        self.assertEqual(children, [child])
 
     def test_local_resolver_timeout_does_not_block_tunnel(self):
         done = threading.Event()

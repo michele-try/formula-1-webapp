@@ -73,7 +73,7 @@
               {% else %}
                 {% if group.is_open %}{% translate 'Chiude il' %}{% else %}{% translate 'Chiuso il' %}{% endif %}
                 <time data-local datetime="{{ group.window.deadline|date:'c' }}">{{ group.window.deadline|date:"j M H:i T" }}</time>
-                {% if not group.joint and not group.window.manual %} · {% if item.session.kind == 'pole' %}Q1{% else %}{% translate 'Giro di formazione' %}{% endif %}{% endif %}
+                {% if not group.joint and not group.window.manual and season.year %} · {% if item.session.kind == 'pole' %}Q1{% else %}{% translate 'Giro di formazione' %}{% endif %}{% endif %}
               {% endif %}
             </p>
             {% for warning in item.warnings %}
@@ -114,12 +114,12 @@
                 {% else %}{% translate 'Risultato in attesa' %}{% endif %}
               </p>
               {% if item.cancelled %}
-              {% elif not item.submitted %}<p>{% translate 'Pronostico assente' %}</p>
+              {% elif not item.submitted and enrollment_status != 'not_enrolled' %}<p>{% translate 'Pronostico assente' %}</p>
               {% elif item.score %}<p><b>{{ item.score.points }} {% translate 'punti' %}</b> {% translate 'per questa sessione' %}</p>{% endif %}
             {% elif item.cancelled %}
               <p class="result"><strong class="void">{% translate 'Sessione annullata · voto chiuso, nessun punto assegnato' %}</strong></p>
             {% elif group.is_open %}
-              {% if item.session.kind == 'race' %}
+              {% if item.votable and item.session.kind == 'race' %}
                 <label class="partial">
                   <input type="checkbox" name="confirm" value="yes">
                   {% translate 'Confermo il podio incompleto. Le posizioni vuote valgono zero punti.' %}
@@ -131,7 +131,7 @@
                   · {% for field in item.fields %}{{ field.pick.driver.code|default:"—" }}{% if not forloop.last %} / {% endif %}{% endfor %}
                 </p>
               {% endif %}
-              {% if not group.joint %}
+              {% if item.votable and not group.joint %}
                 <button class="primary" type="submit">{% if item.submitted_at %}{% translate 'Aggiorna' %}{% else %}{% translate 'Salva' %}{% endif %} {% translate item.session.get_kind_display|lower %}</button>
               {% endif %}
             {% endif %}
@@ -223,6 +223,13 @@
                 <label class="confirm"><input type="checkbox" required> <span>{% translate 'Confermo la chiusura immediata e la pubblicazione delle scelte di tutti.' %}</span></label>
                 <button type="submit">{% translate 'Chiudi' %} {% if group.active|length > 1 %}{% translate 'pole e podio' %}{% else %}{% translate group.active.0.session.get_kind_display|lower %}{% endif %}</button>
               </form>
+              {% if season.key and season.year == None and group.window.manual %}
+                <form class="manage-block" method="post" action="{% url 'schedule_close' group.window.pk %}">
+                  {% csrf_token %}
+                  <p class="hint">{% translate 'Solo stagione di prova: la votazione si chiude da sola dopo un minuto, come in un GP vero. Poi ricarica la pagina.' %}</p>
+                  <button type="submit">{% translate 'Chiudi tra 1 minuto' %} · {% if group.active|length > 1 %}{% translate 'pole e podio' %}{% else %}{% translate group.active.0.session.get_kind_display|lower %}{% endif %}</button>
+                </form>
+              {% endif %}
             {% endif %}
           {% elif not group.is_closed %}
             <p class="manage-block muted">{% if group.joint %}{% translate 'Pole e podio' %}{% else %}{% translate group.sessions.0.session.get_kind_display %}{% endif %} {% translate 'in programma' %}</p>
@@ -410,7 +417,7 @@
   {% endif %}
 
   <script src="{% static 'game/calendar.js' %}" defer></script>
-  <script src="{% static 'game/driver-select.js' %}" data-required="{% translate 'Scegli un pilota.' %}" defer></script>
+  <script src="{% static 'game/driver-select.js' %}?v=piloti-v2" data-required="{% translate 'Scegli un pilota.' %}" defer></script>
   <script>
     const rules = document.querySelector(".rules");
     document.addEventListener("keydown", event => {

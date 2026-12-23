@@ -6,6 +6,8 @@ Esiti attesi calcolati a mano da docs/game_rules.md (decisioni del 20 dicembre
 esatti +5 combinato sulla gara (25 nel weekend).
 """
 from datetime import timedelta
+from itertools import count
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -16,7 +18,7 @@ from django.utils import timezone
 from . import services
 from .analytics import report
 from .models import (
-    Driver, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, Session, SessionEntry,
+    Driver, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
     SessionScore, Team, VotingWindow, Weekend,
 )
 
@@ -38,11 +40,19 @@ class A2Base(TestCase):
         self.ada, self.bruno, self.carla = (self.members[n] for n in ('ada', 'bruno', 'carla'))
         self.outsider = User.objects.create_user('estraneo', password='x')
         self.season = Season.objects.create(year=2027)
+        for member in self.members.values():
+            SeasonMembership.objects.create(season=self.season, member=member)
         self.team = Team.objects.create(name='Scuderia')
         self.drivers = {c: Driver.objects.create(code=c, name=f'Pilota {c}') for c in CODES}
         # Pilota libero, non iscritto a nessuna sessione.
         self.free = Driver.objects.create(code='XXX', name='Riserva X')
         now = timezone.now()
+        # Ordine degli eventi indipendente dagli aggiustamenti dell'orologio del PC.
+        ticks = count()
+        self.enterContext(patch(
+            'django.utils.timezone.now',
+            side_effect=lambda: now + timedelta(microseconds=next(ticks)),
+        ))
         self.monza = Weekend.objects.create(season=self.season, round_no=1, name='Monza', circuit='M')
         self.monza_pole = self.make_session(self.monza, 'pole', self.window(now))
         self.monza_race = self.make_session(self.monza, 'race', self.window(now))

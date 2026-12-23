@@ -165,6 +165,15 @@ class Membership(m.Model):
         unique_together = [('league', 'user')]
 
 
+class SeasonMembership(m.Model):
+    member = m.ForeignKey(Membership, on_delete=m.CASCADE, related_name='season_memberships')
+    season = m.ForeignKey(Season, on_delete=m.CASCADE, related_name='memberships')
+    active = m.BooleanField(default=True)
+
+    class Meta:
+        constraints = [m.UniqueConstraint(fields=['member', 'season'], name='unique_season_member')]
+
+
 class Prediction(m.Model):
     member = m.ForeignKey(Membership, on_delete=m.CASCADE)
     session = m.ForeignKey(Session, on_delete=m.CASCADE)

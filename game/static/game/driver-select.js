@@ -1,5 +1,5 @@
 /*
- * Menù dei piloti con colore della vettura e sigla.
+ * Menù dei piloti con colore della squadra e cognome.
  *
  * Miglioramento progressivo: il <select> nativo resta nel DOM come sorgente dei
  * valori inviati con il modulo e come alternativa senza JavaScript. Il menù segue
@@ -33,13 +33,11 @@
       target.append(text);
       return;
     }
-    const strong = document.createElement("b");
-    strong.className = "ds-code";
-    strong.textContent = code;
-    const name = document.createElement("span");
+    // Stesso aspetto della scelta a votazione chiusa: colore squadra e cognome in grassetto.
+    const name = document.createElement("b");
     name.className = "ds-name";
-    name.textContent = option.dataset.name || "";
-    target.append(swatch(option.dataset.color), strong, name);
+    name.textContent = option.dataset.name || code;
+    target.append(swatch(option.dataset.color), name);
     if (withMeta && option.dataset.meta) {
       const meta = document.createElement("small");
       meta.className = "ds-meta";
@@ -247,10 +245,6 @@
   }
 
   function init() {
-    // Durante il collaudo il menu del browser resta utilizzabile anche sui
-    // dispositivi che non riescono ad aprire il combobox personalizzato.
-    const calendar = document.querySelector("[data-calendar-season]");
-    if (calendar && calendar.dataset.calendarSeason === "compile_test") return;
     document.querySelectorAll("select[data-driver-select]").forEach(enhance);
   }
 

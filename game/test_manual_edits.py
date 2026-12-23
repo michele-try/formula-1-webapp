@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Driver, League, Membership, Season, Session, SessionEntry, Team, VotingWindow, Weekend
+from .models import Driver, League, Membership, Season, SeasonMembership, Session, SessionEntry, Team, VotingWindow, Weekend
 
 
 class ManualDisplayTests(TestCase):
@@ -15,8 +15,9 @@ class ManualDisplayTests(TestCase):
         cls.manager = get_user_model().objects.create_user('gestore')
         cls.player = get_user_model().objects.create_user('giocatore')
         Membership.objects.create(user=cls.manager, league=league, manager=True)
-        Membership.objects.create(user=cls.player, league=league)
+        player_member = Membership.objects.create(user=cls.player, league=league)
         season = Season.objects.create(year=2027)
+        SeasonMembership.objects.create(member=player_member, season=season)
         cls.weekend = Weekend.objects.create(season=season, round_no=1, name='GP', circuit='Monza')
         now = timezone.now()
         window = VotingWindow.objects.create(opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1))

@@ -154,6 +154,11 @@ def merge(source, mapping, create_accounts=False, dry_run=False, enable_historic
             m.SessionEntry.objects.filter(pk=entry_map[row['id']]).update(replaces_id=entry_map[row['replaces_id']])
     prediction_map = dict(copy_record(m.Prediction, row, [('session_id', session_map), ('member_id', member_map)])
                           for row in rows(source, m.Prediction))
+    m.SeasonMembership.objects.bulk_create([
+        m.SeasonMembership(season=season, member_id=member_id)
+        for member_id in m.Prediction.objects.filter(session__weekend__season=season)
+        .values_list('member_id', flat=True).distinct()
+    ])
     revision_map = dict(copy_record(m.Revision, row, [('prediction_id', prediction_map)])
                         for row in rows(source, m.Revision))
     for row in rows(source, m.Pick):

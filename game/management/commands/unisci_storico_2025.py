@@ -84,6 +84,9 @@ def merge(names, rows, aliases):
             raise CommandError('Associazione dei giocatori assente, duplicata o non valida.')
         members[name] = member
     season = m.Season.objects.create(year=2025, archived=True, scoring_rules='2025')
+    m.SeasonMembership.objects.bulk_create([
+        m.SeasonMembership(season=season, member=member) for member in members.values()
+    ])
     codes = {short.casefold(): code for code, (_, short, _) in DRIVER_INFO.items()}
     drivers, teams = {}, {}
     for code in set().union(*(lineup(i) for i in range(1, len(rows)+1))):

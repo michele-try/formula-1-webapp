@@ -1,4 +1,5 @@
 """Operazioni di gioco. Le scritture sulle finestre dello stesso GP sono serializzate."""
+from datetime import timedelta
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -9,12 +10,13 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from .models import (
-    Driver, Membership, Pick, Prediction, ResultVersion, Revision, Season, Session, SessionEntry,
+    Driver, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
     SessionResult, SessionScore, VotingWindow, Weekend,
 )
 from .scoring import DEFAULT_RULES, RULES, score_session
 
 POINTS = RULES[DEFAULT_RULES].points
+TEST_CLOSE_DELAY = timedelta(minutes=1)
 SLOTS = {'pole': ('pole',), 'race': ('P1', 'P2', 'P3')}
 
 
@@ -44,17 +46,59 @@ def counted_revisions():
     return Revision.objects.filter(pk=Subquery(latest))
 
 
-def lock_weekend(member, weekend_id, *, manager=False):
-    weekend = Weekend.objects.select_for_update().get(pk=weekend_id)
-    if weekend.season.archived:
-        raise ValidationError(gettext('La stagione è archiviata.'))
+def lock_active_member(member):
     active = Membership.objects.select_for_update().filter(
         pk=member.pk, user_id=member.user_id, league_id=member.league_id,
         active=True, user__is_active=True, historical_only=False,
+    ).first()
+    if active is None:
+        raise PermissionDenied
+    return active
+
+
+def lock_open_season(season_id):
+    season = Season.objects.select_for_update().get(pk=season_id)
+    if season.archived:
+        raise ValidationError(gettext('La stagione è archiviata.'))
+    return season
+
+
+def enroll_managers(season):
+    if not season.archived:
+        for manager in Membership.objects.filter(manager=True, active=True, historical_only=False, user__is_active=True):
+            SeasonMembership.objects.update_or_create(member=manager, season=season, defaults={'active': True})
+
+
+@transaction.atomic
+def join_season(member, season_id):
+    season = lock_open_season(season_id)
+    member = lock_active_member(member)
+    membership, _ = SeasonMembership.objects.update_or_create(
+        member=member, season=season, defaults={'active': True},
     )
-    if manager:
-        active = active.filter(manager=True)
-    if not active.exists():
+    return membership
+
+
+@transaction.atomic
+def leave_season(member, season_id):
+    season = lock_open_season(season_id)
+    member = lock_active_member(member)
+    if member.manager:
+        raise PermissionDenied
+    SeasonMembership.objects.filter(member=member, season=season).update(active=False)
+
+
+def lock_weekend(member, weekend_id, *, manager=False):
+    # Ordine comune a voto, iscrizione, ritiro e reset: stagione, GP, iscritto.
+    season_id = Weekend.objects.values_list('season_id', flat=True).get(pk=weekend_id)
+    season = lock_open_season(season_id)
+    weekend = Weekend.objects.select_for_update().get(pk=weekend_id, season=season)
+    active = lock_active_member(member)
+    if manager and not active.manager:
+        raise PermissionDenied
+    if not manager and not active.manager and not SeasonMembership.objects.filter(
+        season=season, member=active, active=True,
+    ).exists():
         raise PermissionDenied
     return weekend
 
@@ -140,6 +184,27 @@ def close_window(member, window):
         raise ValidationError(gettext('La finestra non è aperta.'))
     window.closed_at = now
     window.save(update_fields=['closed_at'])
+
+
+@transaction.atomic
+def schedule_close(member, window):
+    """Stagioni di prova: chiusura automatica tra un minuto, per collaudare la scadenza.
+
+    Vietata nelle stagioni vere, dove sostituirebbe l'orario previsto del GP.
+    """
+    window, sessions = lock_window(member, window, manager=True)
+    season = sessions[0].weekend.season
+    if season.year is not None or not season.key:
+        raise PermissionDenied
+    now = timezone.now()
+    if not window.is_open_at(now) or all(session.cancelled for session in sessions):
+        raise ValidationError(gettext('La finestra non è aperta.'))
+    deadline = now + TEST_CLOSE_DELAY
+    if window.closes_at is not None and window.closes_at <= deadline:
+        raise ValidationError(gettext('La chiusura automatica è già programmata.'))
+    window.closes_at = deadline
+    window.save(update_fields=['closes_at'])
+    return deadline
 
 
 @transaction.atomic
@@ -328,3 +393,5 @@ def reset_season(member, season_id):
     ResultVersion.objects.filter(session__in=sessions).delete()
     windows = VotingWindow.objects.filter(session__in=sessions).distinct()
     windows.update(closed_at=None)
+    # Una scadenza trascorsa, o programmata con schedule_close, lascerebbe il voto chiuso.
+    windows.filter(closes_at__lte=timezone.now() + TEST_CLOSE_DELAY).update(closes_at=None)

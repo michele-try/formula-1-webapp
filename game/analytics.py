@@ -6,11 +6,13 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, Subquery
 from django.utils import timezone
 from django.utils.translation import gettext
 
-from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionEntry, SessionResult
+from .models import (
+    DEFAULT_TEAM_COLOR, Membership, Pick, Revision, SeasonMembership, Session, SessionEntry, SessionResult,
+)
 from .scoring import RULES, score_session
 from .services import SLOTS, counted_revisions
 
@@ -377,29 +379,34 @@ def report(member, season, versus=None, scoring_rules=None):
     # Tutti gli iscritti della lega, anche inattivi o mai votanti, in ordine di
     # iscrizione (pk): la posizione in questo elenco fissa il colore del giocatore,
     # così chi inizia a votare più tardi non fa slittare i colori degli altri.
+    enrollment = SeasonMembership.objects.filter(member_id=OuterRef('pk'), season=season)
     roster = list(Membership.objects.filter(league_id=member.league_id).annotate(
+        season_active=Subquery(enrollment.values('active')[:1]),
         participated=Exists(Revision.objects.filter(
             prediction__member_id=OuterRef('pk'), prediction__session__weekend__season=season,
         )),
-    ).order_by('pk').values_list(
+    ).order_by('pk').values(
         'pk', 'user__username', 'active', 'user__is_active', 'participated', 'historical_only',
+        'manager', 'season_active',
     ))
-    palette = {pk: i for i, (pk, *_) in enumerate(roster)}
-    members = [row for row in roster if row[2] and row[3]]
+    palette = {row['pk']: i for i, row in enumerate(roster)}
+    members = [row for row in roster if row['active'] and row['user__is_active']]
+    if member.pk not in {row['pk'] for row in members if not row['historical_only']}:
+        raise PermissionDenied
     if season.archived:
-        if member.pk not in {row[0] for row in members if not row[5]}:
-            raise PermissionDenied
-        members = [row for row in members if row[4]]
+        members = [row for row in members if (row['manager'] and row['participated'])
+                   or (not row['manager'] and row['season_active'] is not None)]
     else:
-        members = [row for row in members if not row[5]]
-    members = sorted(((pk, name) for pk, name, *_ in members), key=lambda row: row[1])
+        members = [row for row in members if not row['historical_only']
+                   and (row['manager'] or row['season_active'] is not None)]
+    members.sort(key=lambda row: row['user__username'])
     players = {
-        pk: dict(name=name, me=pk == member.pk, total=0, pole=0, race=0, bonus=0, cumulative=[])
-        for pk, name in members
+        row['pk']: dict(name=row['user__username'], me=row['pk'] == member.pk,
+                        total=0, pole=0, race=0, bonus=0, cumulative=[],
+                        dnf=row['season_active'] is False and not row['manager'])
+        for row in members
     }
     season_participant = member.pk in players
-    if not season.archived and member.pk not in players:
-        raise PermissionDenied
     now = timezone.now()
     schedule = defaultdict(dict)
     closed, cancelled = {}, set()
@@ -534,10 +541,16 @@ def report(member, season, versus=None, scoring_rules=None):
     # Dal più recente al più vecchio; il primo è aperto nel modello.
     breakdown.reverse()
 
-    ranking = list(players.values())
+    ranking = [player for player in players.values() if not player['dnf']]
     _rank(ranking, 'total')
     for player in ranking:
         player['medal'] = _medal(player)
+    withdrawn = sorted((player for player in players.values() if player['dnf']),
+                       key=lambda player: (-player['total'], player['name']))
+    for player in withdrawn:
+        player['rank'] = None
+        player['medal'] = ''
+    ranking.extend(withdrawn)
     for stats in accuracy.values():
         for stat in stats.values():
             if stat['played']:

@@ -17,4 +17,37 @@
       <button type="submit" class="primary">{% translate "Cambia password" %}</button>
     </form>
   </div>
+  <section class="card account-enrollments" aria-labelledby="account-enrollment-heading">
+    <h2 id="account-enrollment-heading">{% translate 'Iscrizioni alle stagioni' %}</h2>
+    <p>{% translate 'Puoi scegliere a quali stagioni aperte partecipare. Se ti ritiri, conservi i pronostici e i punti già ottenuti e compari come DNF in classifica.' %}</p>
+    <ul class="enrollment-list">
+      {% for item in season_enrollments %}
+        <li class="enrollment-row">
+          <div>
+            <strong>{% translate 'Stagione' %} {{ item.season.selector }}</strong>
+            <p class="enrollment-status">
+              {% if item.season.archived %}{% translate 'Conclusa' %} · {% endif %}
+              {% if item.status == 'manager' %}{% translate 'Gestore' %}
+              {% elif item.status == 'active' %}{% translate 'Iscritto' %}
+              {% elif item.status == 'withdrawn' %}{% translate 'Ritirato (DNF)' %}
+              {% else %}{% translate 'Non iscritto' %}{% endif %}
+            </p>
+          </div>
+          {% if not item.season.archived and item.status != 'manager' %}
+            <form method="post" action="{% url 'season_enrollment' item.season.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              {% if item.status == 'active' %}
+                <button type="submit" class="enrollment-withdraw" name="azione" value="ritira">{% translate 'Ritirati' %}</button>
+              {% else %}
+                <button type="submit" class="primary" name="azione" value="iscrivi">{% if item.status == 'withdrawn' %}{% translate 'Iscriviti di nuovo' %}{% else %}{% translate 'Iscriviti' %}{% endif %}</button>
+              {% endif %}
+            </form>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li>{% translate 'Nessuna stagione disponibile.' %}</li>
+      {% endfor %}
+    </ul>
+  </section>
 {% endblock %}

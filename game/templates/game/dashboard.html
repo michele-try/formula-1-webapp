@@ -2,7 +2,7 @@
 {% load static %}
 {% load i18n l10n %}
 {% block title %}{% translate 'Statistiche' %} · {% translate 'F1 tra amici' %}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=plot-tip-v6">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=versus-v7">{% endblock %}
 {% block content %}
 <div class="eyebrow">{% translate member.league.name %} · {{ season.selector }}</div>
 <h1>{% translate 'Statistiche' %}</h1>
@@ -76,8 +76,8 @@
     {% endif %}
     {% if versus %}
     <p class="vs-key">
-      {% if voted %}<span class="vs-key-item vs-me" style="--series:{{ my_color }}">{% translate 'Tu' %} ({{ member.user.username }})</span> <span class="vs-sep">vs</span>{% endif %}
-      <span class="vs-key-item vs-other" style="--series:{{ versus.color }}">{{ versus.name }}{% if voted %}{% translate ', sopra in trasparenza' %}{% endif %}</span>
+      {% if voted %}<span class="vs-key-item vs-me">{% translate 'Tu' %} ({{ member.user.username }})</span> <span class="vs-sep">vs</span>{% endif %}
+      <span class="vs-key-item vs-other">{{ versus.name }}{% if voted %}{% translate ', sopra in trasparenza' %}{% endif %}</span>
     </p>
     {% endif %}
     {% if not season_participant %}
@@ -90,10 +90,10 @@
     <div class="stat-metric">
       {% if versus %}
       <strong>{{ item.label }}</strong>
-      <div class="stat-bar stat-bar-vs" aria-hidden="true">{% if voted %}<span class="vs-me" style="width:{{ item.rate|default:0 }}%;--series:{{ my_color }}"></span>{% endif %}<span class="vs-other" style="width:{{ item.other.rate|default:0 }}%;--series:{{ versus.color }}"></span></div>
+      <div class="stat-bar stat-bar-vs" aria-hidden="true">{% if voted %}<span class="vs-me" style="width:{{ item.rate|default:0 }}%"></span>{% endif %}<span class="vs-other" style="width:{{ item.other.rate|default:0 }}%"></span></div>
       <dl class="vs-values">
-        {% if voted %}<div class="vs-me" style="--series:{{ my_color }}"><dt>{% translate 'Tu' %}</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} · <b>{{ item.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.played }}/{{ item.chances }} {% translate 'giocate' %}</dd></div>{% endif %}
-        <div class="vs-other" style="--series:{{ versus.color }}"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} · <b>{{ item.other.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.other.played }}/{{ item.other.chances }} {% translate 'giocate' %}</dd></div>
+        {% if voted %}<div class="vs-me"><dt>{% translate 'Tu' %}</dt><dd>{% if item.played %}{{ item.hits }}/{{ item.played }} · <b>{{ item.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.played }}/{{ item.chances }} {% translate 'giocate' %}</dd></div>{% endif %}
+        <div class="vs-other"><dt>{{ versus.name }}</dt><dd>{% if item.other.played %}{{ item.other.hits }}/{{ item.other.played }} · <b>{{ item.other.rate }}%</b>{% else %}{% translate 'Nessun dato' %}{% endif %} · {{ item.other.played }}/{{ item.other.chances }} {% translate 'giocate' %}</dd></div>
       </dl>
       {% else %}
       <div><strong>{{ item.label }}</strong>

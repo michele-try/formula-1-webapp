@@ -189,6 +189,16 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
 .notice { padding: 14px 18px; margin: 0 0 20px; font-weight: 700; border-radius: 8px }
 .notice.success { background: #e0f6ee; color: var(--green) }
 .notice.error { background: #ffe6e3; color: #9c2012 }
+.enrollment-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; border-left: 4px solid var(--accent) }
+.enrollment-banner h2 { font-size: 1.25rem; margin-bottom: 6px }
+.enrollment-banner p, .enrollment-status { margin: 0; color: var(--muted) }
+.enrollment-banner form, .enrollment-row form { flex: 0 0 auto }
+.account-enrollments { margin-top: 20px }
+.enrollment-list { list-style: none; margin: 0; padding: 0 }
+.enrollment-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; padding: 14px 0; border-top: 1px solid var(--line) }
+.enrollment-status { font-size: .9rem; margin-top: 3px }
+.enrollment-withdraw { background: white; color: var(--ink); border: 1px solid var(--line) }
+.enrollment-withdraw:hover { border-color: var(--ink) }
 .login-layout {
   margin: 5vh auto;
   max-width: 920px;
@@ -336,8 +346,8 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
 .ds-box[aria-invalid=true] { border-color: #9c2012; box-shadow: 0 0 0 1px #9c2012 }
 .ds-value, .ds-list li { display: flex; align-items: center; gap: 0; min-width: 0 }
 .ds-value { overflow: hidden; white-space: nowrap }
-.ds-code { flex: none; font-weight: 800; letter-spacing: .04em; margin-right: .5em }
-.ds-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.ds .swatch { margin-right: .5em }
+.ds-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .ds-placeholder { color: var(--muted) }
 .ds-meta { margin-left: auto; padding-left: 10px; color: var(--muted); font-size: .8rem; white-space: nowrap }
 .ds-list {

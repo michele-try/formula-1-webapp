@@ -221,10 +221,10 @@
 th[aria-sort="ascending"] .sort-icon::after { content: "▲"; color: var(--ink) }
 th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink) }
 
-/* Versus nella precisione: le barre dell'avversario (tratteggio diagonale a
-   bassa opacità, filetto pieno sul valore) stanno sopra le proprie, che restano
-   visibili in trasparenza. Colori dalla palette stabile dei giocatori; valori e
-   frazioni sono sempre anche in testo. */
+/* Versus nella precisione: le barre dell'avversario (tratteggio diagonale,
+   filetto pieno sul valore) stanno sopra le proprie, che restano
+   visibili in trasparenza. Colori fissi: rosso le proprie, come senza confronto,
+   blu tratteggiato l'avversario, chiunque sia; valori e frazioni sono sempre anche in testo. */
 .versus-form { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .25rem 0 .75rem; font-size: .9rem }
 .versus-form label { color: var(--muted); font-weight: 600 }
 .versus-form select { font: inherit; min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink); max-width: 100% }
@@ -244,6 +244,8 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
   border-radius: 1px;
   vertical-align: baseline;
 }
+.vs-me { --series: var(--accent) }
+.vs-other { --series: #1d4fa8 }
 .vs-me::before, .stat-bar-vs .vs-me, .vs-me dt::before { background: var(--series) }
 .vs-other::before, .stat-bar-vs .vs-other, .vs-other dt::before {
   background: repeating-linear-gradient(135deg, var(--series) 0 3px, transparent 3px 6px);
@@ -252,7 +254,7 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
 .vs-values .vs-me::before, .vs-values .vs-other::before { content: none }
 .stat-bar-vs { position: relative; height: 1rem }
 .stat-bar-vs span { position: absolute; inset: 0 auto 0 0 }
-.stat-bar-vs .vs-other { opacity: .55 }
+.stat-bar-vs .vs-other { opacity: .85 }
 .vs-values { margin: .2rem 0 0; display: grid; gap: .15rem }
 .vs-values > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem }
 .vs-values dd { margin: 0 }

@@ -103,7 +103,7 @@ class HistoricalSeasonIntegrationTests(TestCase):
         self.assertEqual({row['name'] for row in response.context['ranking']}, {'alice', 'bruno'})
         response = self.client.get(reverse('standings') + '?stagione=2027')
         self.assertEqual(response.context['scoring_rule_code'], '2026')
-        self.assertIn('nuovo', {row['name'] for row in response.context['ranking']})
+        self.assertNotIn('nuovo', {row['name'] for row in response.context['ranking']})
 
     def test_import_rolls_back_first_round_when_second_scores_mismatch(self):
         with TemporaryDirectory() as directory:

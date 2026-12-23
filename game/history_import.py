@@ -143,6 +143,9 @@ def import_history(data, passwords):
         for name in data['names']
     }
     season = m.Season.objects.create(year=YEAR, archived=False)
+    m.SeasonMembership.objects.bulk_create([
+        m.SeasonMembership(season=season, member=member) for member in [ada, *members.values()]
+    ])
     teams = {name: m.Team.objects.create(name=name, color=color)
              for name, color in roster_2026.TEAMS.items()}
     drivers = {code: m.Driver.objects.create(code=code, name=name, short_name=short)

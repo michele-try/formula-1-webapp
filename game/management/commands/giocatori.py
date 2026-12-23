@@ -9,7 +9,8 @@ from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from game.models import League, Membership, Season
+from game.models import League, Membership, Season, SeasonMembership
+from game.services import enroll_managers
 
 DEFAULT_GROUP = 'Tra amici'
 # Credenziali pubbliche del comando demo: la loro presenza indica un database demo.
@@ -107,6 +108,7 @@ class Command(BaseCommand):
     def ensure_season(self, year):
         if not Season.objects.filter(archived=False).exists():
             season = Season.objects.create(year=year or default_season_year())
+            enroll_managers(season)
             self.stdout.write(f'Creata la stagione {season.year}.')
 
     def membership(self, username):
@@ -152,6 +154,9 @@ class Command(BaseCommand):
             changed.append('manager')
         if changed:
             member.save(update_fields=changed)
+        if member.manager:
+            for season in Season.objects.filter(archived=False):
+                SeasonMembership.objects.update_or_create(member=member, season=season, defaults={'active': True})
         role = 'gestore' if member.manager else 'giocatore'
         if password:
             self.stdout.write(f'Iscritto {username} come {role}.')

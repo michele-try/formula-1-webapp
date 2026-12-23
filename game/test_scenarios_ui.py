@@ -27,7 +27,7 @@ from django.utils import timezone
 from . import services
 from .analytics import COLORS, report
 from .models import (
-    Driver, League, Membership, Season, Session, SessionEntry, Team, VotingWindow, Weekend,
+    Driver, League, Membership, Season, SeasonMembership, Session, SessionEntry, Team, VotingWindow, Weekend,
 )
 
 # Sigla -> cognome. I cognomi non seguono l'ordine delle sigle, per scoprire
@@ -79,6 +79,8 @@ class UIBase(TestCase):
             for code, surname in DRIVERS.items()
         }
         self.season = Season.objects.create(year=2026)
+        for member in self.m.values():
+            SeasonMembership.objects.create(season=self.season, member=member)
         self.now = timezone.now()
         # Le scadenze dei test dipendono solo dall'ordine degli eventi.
         # Disaccoppia quest'ordine dagli aggiustamenti dell'orologio del PC.
@@ -122,9 +124,11 @@ class UIBase(TestCase):
         }
 
     def vote(self, member, session, *codes):
+        SeasonMembership.objects.get_or_create(season=session.weekend.season, member=member)
         services.vote(member, session.window, self.data(session, codes))
 
     def vote_monaco(self, member, pole, race, pole_code, podium):
+        SeasonMembership.objects.get_or_create(season=pole.weekend.season, member=member)
         payload = self.data(pole, [pole_code])
         payload.update(self.data(race, podium))
         services.vote(member, pole.window, payload)
@@ -986,6 +990,7 @@ class PerChoiceTests(BestFriendsData):
         for name in ('dario', 'erik'):
             self.users[name] = User.objects.create_user(name, password='x')
         dario = Membership.objects.create(user=self.users['dario'], league=self.league)
+        SeasonMembership.objects.create(season=self.season, member=dario)
         erik = Membership.objects.create(user=self.users['erik'], league=self.league)
         _, pole, _ = self.gp(3, 'Terzo')
         self.vote(erik, pole, 'AAA')
@@ -1286,8 +1291,9 @@ class ColorRuleTests(UIBase):
         html = self.page('ada', reverse('dashboard') + f'?versus={self.carla.pk}').content.decode()
         legend = re.search(r'data-series="\d+" style="--series:([^"]+)">carla', html)
         self.assertEqual(legend.group(1), COLORS[2])
-        self.assertIn('class="vs-key-item vs-other" style="--series:%s">carla' % COLORS[2], html)
-        self.assertIn('class="vs-key-item vs-me" style="--series:%s">' % COLORS[0], html)
+        # Nel confronto i colori sono fissi (rosso e blu tratteggiato), definiti nel CSS.
+        self.assertIn('class="vs-key-item vs-other">carla', html)
+        self.assertIn('class="vs-key-item vs-me">', html)
 
     def test_archived_season_uses_same_palette(self):
         old = Season.objects.create(year=2025)

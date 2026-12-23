@@ -3,6 +3,7 @@ from django.db import transaction
 
 from game import roster_2027
 from game.models import Driver, Season, Session, SessionEntry, Team, VotingWindow, Weekend
+from game.services import enroll_managers
 
 
 class Command(BaseCommand):
@@ -18,6 +19,7 @@ class Command(BaseCommand):
             raise CommandError('La stagione 2027 è archiviata.')
         # Serializza importazioni concorrenti della stessa stagione anche su PostgreSQL.
         Season.objects.select_for_update().get(pk=season.pk)
+        enroll_managers(season)
         teams = {
             name: Team.objects.get_or_create(name=name, defaults={'color': color})[0]
             for name, color in roster_2027.TEAMS.items()

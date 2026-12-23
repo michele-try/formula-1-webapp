@@ -64,3 +64,7 @@ Il foglio 2026 non contiene orari di invio. Escludere gli istanti sconosciuti e 
 ## Confronto tra regolamenti stagionali
 
 Il selettore Regole applica il regolamento prescelto a tutte le metriche basate sui punti, comprese classifica, cumulata, punti per pilota, medie, Migliori amici e punti potenziali e persi. Il conteggio di scelte, centri, tick e anticipi conserva il significato già approvato. Le stagioni archiviate includono soltanto i giocatori con pronostici storici; un iscritto che non vi ha giocato può consultare le statistiche del gruppo, senza valore personale, occasioni o perdite attribuite.
+
+## Iscrizioni stagionali e DNF
+
+La classifica delle stagioni aperte include gli iscritti attivi, con il gestore, e mostra i ritirati in fondo con DNF al posto della posizione. I ritirati non occupano gradini di classifica e non ricevono medaglie. Conservano punti, osservazioni, grafici e confronti già maturati. Le statistiche aggregate continuano a includere le loro scelte pubbliche. Gli iscritti alla lega che non hanno mai aderito alla stagione non entrano nella classifica né nei denominatori personali e consultano i dati di gruppo. Le medie dei piloti restano calcolate sui giocatori con almeno un pronostico chiuso. I ritirati che rientrano recuperano la posizione determinata dai punti conseguiti. Le stagioni archiviate conservano le iscrizioni storiche, con il gestore incluso se ha votato.

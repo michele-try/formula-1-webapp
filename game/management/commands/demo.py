@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from game import roster_2026
-from game.models import (Driver, League, Membership, Season, Session, SessionEntry,
+from game.models import (Driver, League, Membership, Season, SeasonMembership, Session, SessionEntry,
                          Team, VotingWindow, Weekend)
 
 
@@ -22,6 +22,9 @@ class Command(BaseCommand):
             user = get_user_model().objects.create_user(name, password=password)
             Membership.objects.create(user=user, league=league, manager=name == 'ada')
         season = Season.objects.create(year=2027)
+        SeasonMembership.objects.bulk_create([
+            SeasonMembership(season=season, member=member) for member in Membership.objects.filter(league=league)
+        ])
         # Griglia completa 2026 da OpenF1: 22 piloti, 11 squadre con i loro colori.
         teams = {name: Team.objects.create(name=name, color=color)
                  for name, color in roster_2026.TEAMS.items()}

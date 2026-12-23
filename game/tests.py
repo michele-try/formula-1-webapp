@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from . import services
 from .models import (
-    Driver, League, Membership, Pick, Prediction, ResultVersion, Revision, Season,
+    Driver, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership,
     Session, SessionEntry, SessionScore, Team, VotingWindow, Weekend,
 )
 
@@ -34,6 +34,7 @@ class WeekendTestCase(TestCase):
             user=get_user_model().objects.create_user('Bruno'), league=cls.league,
         )
         cls.season = Season.objects.create(year=2027)
+        SeasonMembership.objects.create(season=cls.season, member=cls.bruno)
         monza = Weekend.objects.create(season=cls.season, round_no=1, name='Monza')
         monaco = Weekend.objects.create(season=cls.season, round_no=2, name='Monaco')
         pole = VotingWindow.objects.create(opens_at=OPEN, closes_at=Q1)
@@ -270,6 +271,7 @@ class ScoringTests(WeekendTestCase):
             for pole, total in (('B', wrong), ('A', right)):
                 user = get_user_model().objects.create_user(pole + podium)
                 member = Membership.objects.create(user=user, league=self.league)
+                SeasonMembership.objects.create(season=self.season, member=member)
                 services.vote(member, self.pole.window, self.ballot(self.pole, pole))
                 services.vote(member, self.race.window, self.ballot(self.race, podium))
                 expected[user.username] = total
@@ -793,6 +795,7 @@ class LeagueTableTests(WeekendTestCase):
         carla = Membership.objects.create(
             user=get_user_model().objects.create_user('Carla'), league=self.league,
         )
+        SeasonMembership.objects.create(season=self.season, member=carla)
         services.vote(carla, self.pole.window, self.ballot(self.pole, 'C'))
         self.now.return_value = Q1
         expected = {

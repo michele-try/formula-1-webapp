@@ -43,6 +43,8 @@
           : th.dataset.sortFirst || "ascending";
         const sign = direction === "ascending" ? 1 : -1;
         const sorted = Array.from(body.rows).sort((a, b) => {
+          const dnfDifference = Number(a.hasAttribute("data-dnf")) - Number(b.hasAttribute("data-dnf"));
+          if (dnfDifference) return dnfDifference;
           const x = value(a, index, type);
           const y = value(b, index, type);
           const diff = type === "number" ? x - y : collator.compare(x, y);

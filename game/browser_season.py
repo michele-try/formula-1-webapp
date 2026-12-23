@@ -7,7 +7,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from playwright.sync_api import sync_playwright
 
-from .models import League, Membership, Season, Session, Weekend
+from .models import League, Membership, Season, SeasonMembership, Session, Weekend
 from .services import close_window, publish, vote
 
 
@@ -359,6 +359,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
         bruno = Membership.objects.get(user__username='bruno')
         carlo = Membership.objects.create(
             league=ada.league, user=get_user_model().objects.create_user('carlo', password='Password-test-2027'))
+        SeasonMembership.objects.create(member=carlo, season=Season.objects.get(year=2027))
 
         def pick(session, *codes):
             slots = ['pole'] if session.kind == 'pole' else ['P1', 'P2', 'P3']
@@ -511,7 +512,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.close()
             browser.close()
 
-    def test_compile_test_native_driver_selects(self):
+    def test_driver_menus_show_team_colour_and_bold_name(self):
         call_command('stagione_2027')
         call_command('compile_test')
         league = League.objects.create(name='Lega test')
@@ -537,7 +538,6 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_password', 'Password-test-2027')
                     page.locator('.login-form button[type=submit]').click()
                     page.goto(self.live_server_url + reverse('weekend', args=[test_gp.pk]))
-                    self.assertEqual(page.locator('.ds-box, .ds-native').count(), 0)
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                     choices = {
                         'pole': 22 if touch else 21,
@@ -548,17 +548,21 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     saved = {}
                     for slot, index in choices.items():
                         field = page.locator(f'.ballot select[name={slot}]')
-                        self.assertTrue(field.is_visible())
-                        self.assertEqual(field.locator('option').count(), 23)
-                        if touch:
-                            field.tap()
-                        else:
-                            field.click()
-                        self.assertTrue(field.evaluate('element => document.activeElement === element'))
-                        # Il popup nativo è gestito dal browser/OS e non è interrogabile
-                        # via DOM: Playwright seleziona l'opzione nel controllo nativo.
-                        field.select_option(index=index)
-                        saved[slot] = field.locator('option').nth(index).get_attribute('value')
+                        menu = field.locator('xpath=following-sibling::div')
+                        box, option = menu.locator('.ds-box'), menu.locator('[role=option]').nth(index)
+                        self.assertEqual(menu.locator('[role=option]').count(), 23)
+                        (box.tap if touch else box.click)()
+                        source = field.locator('option').nth(index)
+                        for target in (option, box):  # in elenco e, dopo la scelta, nella casella
+                            name = target.locator('.ds-name')
+                            self.assertEqual(name.inner_text(), source.get_attribute('data-name'))
+                            self.assertEqual(name.evaluate('e => getComputedStyle(e).fontWeight'), '700')
+                            self.assertEqual(
+                                target.locator('.swatch').evaluate("e => e.style.getPropertyValue('--c')"),
+                                source.get_attribute('data-color'))
+                            if target is option:
+                                (option.tap if touch else option.click)()
+                        saved[slot] = source.get_attribute('value')
                         self.assertEqual(field.input_value(), saved[slot])
                         if slot in ('pole', 'P3'):
                             form = field.locator('xpath=ancestor::form')

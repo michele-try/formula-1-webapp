@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 
 from .analytics import report
-from .models import Membership, SessionScore
+from .models import Membership, SeasonMembership, SessionScore
 from .services import cancel_session, publish
 from .test_analytics import AnalyticsBase
 
@@ -64,6 +64,7 @@ class ScoringAnalyticsTests(AnalyticsBase):
         self.season.archived = True
         self.season.scoring_rules = '2025'
         self.season.save()
+        SeasonMembership.objects.filter(member=self.bruno, season=self.season).delete()
         for code in ('2025', '2026'):
             data = report(absent, self.season, versus=str(absent.pk), scoring_rules=code)
             self.assertFalse(data['season_participant'])
@@ -83,3 +84,37 @@ class ScoringAnalyticsTests(AnalyticsBase):
         before = report(self.bruno, self.season, scoring_rules='2025')
         self.submit(self.ada, self.race, self.podium)
         self.assertEqual(before, report(self.bruno, self.season, scoring_rules='2025'))
+
+    def test_season_enrollment_and_withdrawal_preserve_public_results(self):
+        outsider = Membership.objects.create(
+            user=get_user_model().objects.create_user('noniscritto'), league=self.ada.league,
+        )
+        self.submit(self.ada, self.pole, self.qualification)
+        self.submit(self.bruno, self.pole, self.qualification)
+        self.submit(self.bruno, self.race, self.podium)
+        self.close(self.pole)
+        self.close(self.race)
+        publish(self.ada, self.pole, self.qualification)
+        publish(self.ada, self.race, self.podium)
+        enrollment = SeasonMembership.objects.get(member=self.bruno, season=self.season)
+        enrollment.active = False
+        enrollment.save(update_fields=['active'])
+        for code, total in (('2025', 20), ('2026', 25)):
+            data = report(outsider, self.season, scoring_rules=code)
+            self.assertFalse(data['season_participant'])
+            self.assertEqual([(r['name'], r['total'], r['rank'], r['dnf'], r['medal'])
+                              for r in data['ranking']],
+                             [('ada', 5, 1, False, 'gold'), ('bruno', total, None, True, '')])
+            self.assertEqual(data['potential_voter_count'], 2)
+            self.assertEqual(data['my_lost_drivers'], [])
+            self.assertEqual({p['name'] for p in data['profiles']}, {'ada', 'bruno'})
+            self.assertEqual(sum(p['points'] for p in data['productive']), total + 5)
+            personal = report(self.bruno, self.season, scoring_rules=code, versus=str(self.ada.pk))
+            self.assertTrue(personal['season_participant'])
+            self.assertEqual(personal['my_totals']['points'], total)
+            self.assertEqual(personal['versus']['name'], 'ada')
+
+        enrollment.active = True
+        enrollment.save(update_fields=['active'])
+        self.assertEqual([(r['name'], r['rank']) for r in report(self.ada, self.season)['ranking']],
+                         [('bruno', 1), ('ada', 2)])

@@ -1,14 +1,18 @@
 """QA indipendente per la stagione di compilazione su database sintetico."""
+from datetime import timedelta
 from io import StringIO
+from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from . import services
 from .models import (
-    League, Membership, Prediction, ResultVersion, Season, SessionScore,
+    League, Membership, Prediction, ResultVersion, Season, SeasonMembership, SessionScore,
     VotingWindow,
 )
 from .test_scenarios_ui import normalize
@@ -31,6 +35,7 @@ class CompileTestSeasonQA(TestCase):
                 manager=name == 'manager',
             )
             setattr(cls, name, member)
+            SeasonMembership.objects.create(season=cls.test, member=member)
 
     def payload(self, session, indexes):
         ids = list(session.entries.order_by('driver_id').values_list('pk', flat=True))
@@ -116,3 +121,40 @@ class CompileTestSeasonQA(TestCase):
         old_deadline = window.closed_at
         window.refresh_from_db()
         self.assertEqual(window.closed_at, old_deadline)
+
+    def schedule(self, session):
+        return self.client.post(reverse('schedule_close', args=[session.window_id]))
+
+    def test_scheduled_close_expires_by_itself_and_reset_reopens(self):
+        self.client.force_login(self.anna.user)
+        self.assertEqual(self.schedule(self.pole).status_code, 403)
+        self.client.force_login(self.manager.user)
+        self.assertContains(self.client.get(reverse('weekend', args=[self.gp.pk])), 'Chiudi tra 1 minuto', count=2)
+        before = timezone.now()
+        self.assertEqual(self.schedule(self.pole).status_code, 302)
+        window = self.pole.window
+        window.refresh_from_db()
+        self.assertIsNone(window.closed_at)
+        self.assertGreaterEqual(window.closes_at, before + timedelta(minutes=1))
+        self.assertTrue(window.is_open_at(window.closes_at - timedelta(seconds=1)))
+        self.assertEqual(self.schedule(self.pole).status_code, 400)
+        response = self.client.get(reverse('weekend', args=[self.gp.pk]))
+        self.assertContains(response, 'Chiudi tra 1 minuto', count=1)
+        self.assertNotContains(response, '· Q1')
+        services.cancel_session(self.manager, self.race)
+        self.assertEqual(self.schedule(self.race).status_code, 400)
+        with mock.patch('django.utils.timezone.now', return_value=window.closes_at):
+            services.join_season(self.anna, self.test.pk)
+            with self.assertRaises(ValidationError):
+                services.vote(self.anna, window, self.payload(self.pole, [0]))
+            services.publish(self.manager, self.pole, self.payload(self.pole, [0]))
+            services.reset_season(self.manager, self.test.pk)
+        window.refresh_from_db()
+        self.assertTrue(window.manual)
+        self.assertTrue(window.is_open_at(timezone.now() + timedelta(days=1)))
+
+    def test_scheduled_close_is_refused_in_real_seasons(self):
+        window = self.real.weekend_set.get(round_no=1).sessions.get(kind='pole').window
+        with mock.patch('django.utils.timezone.now', return_value=window.opens_at), \
+                self.assertRaises(PermissionDenied):
+            services.schedule_close(self.manager, window)

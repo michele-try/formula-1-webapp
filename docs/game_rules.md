@@ -19,6 +19,12 @@ Ogni weekend prevede due pronostici.
 
 Sprint e qualifiche sprint sono escluse. Ogni giocatore può modificare il proprio pronostico nella finestra aperta. Vale l'ultima versione accettata dal server. Un invio respinto lascia intatta la versione precedente.
 
+### Iscrizioni alle stagioni
+
+L'accesso alla lega permette di consultare tutte le stagioni. L'iscrizione a una stagione aperta è volontaria e si effettua dal banner della stagione oppure da Il mio account. Solo gli iscritti attivi alla stagione possono inviare e modificare pronostici. Il gestore può amministrare e partecipare alle stagioni aperte ed è iscritto automaticamente.
+
+Il ritiro blocca i nuovi invii e lascia intatte le revisioni precedenti, i punti e i dati pubblici. I voti espressi prima del ritiro diventano pubblici alla consueta scadenza. In classifica il giocatore ritirato compare come DNF in fondo alla tabella, senza posizione o medaglia. Le sue scelte restano nelle statistiche. La reiscrizione riattiva lo stesso record e la posizione viene calcolata sui punti ottenuti. Una stagione archiviata è conclusa e le iscrizioni sono congelate.
+
 ## Quando si gioca
 
 | Pronostico | Apertura configurabile per weekend | Chiusura ordinaria | Chiusura a Monaco |

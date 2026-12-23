@@ -3,7 +3,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.views.debug import SafeExceptionReporterFilter
 
-from .models import League, Membership, Season
+from .models import League, Membership, Season, SeasonMembership
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
@@ -140,3 +140,30 @@ class AccountTests(TestCase):
         self.assertRedirects(self.client.post(url, self.password_data), url)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(self.new_password))
+
+    def test_account_enrollment_actions_are_private_and_csrf_protected(self):
+        closed = Season.objects.create(year=2025, archived=True, scoring_rules='2025')
+        current = Season.objects.create(year=2027)
+        other = Membership.objects.get(user=self.other)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        page = client.get(self.url)
+        self.assertContains(page, 'Iscrizioni alle stagioni')
+        self.assertContains(page, 'Conclusa')
+        self.assertContains(page, 'Non iscritto')
+        current_url = reverse('season_enrollment', args=[current.pk])
+        closed_url = reverse('season_enrollment', args=[closed.pk])
+        self.assertNotContains(page, f'action="{closed_url}"')
+        self.assertEqual(client.post(current_url, {'azione': 'iscrivi'}).status_code, 403)
+        data = {'csrfmiddlewaretoken': client.cookies['csrftoken'].value,
+                'azione': 'iscrivi', 'member_id': other.pk, 'next': 'https://evil.example/'}
+        response = client.post(current_url, data)
+        self.assertRedirects(response, f'{self.url}?stagione=2027')
+        self.assertTrue(SeasonMembership.objects.get(member=self.member, season=current).active)
+        self.assertFalse(SeasonMembership.objects.filter(member=other, season=current).exists())
+        self.assertContains(client.get(self.url), 'Ritirati')
+        client.post(current_url, {**data, 'azione': 'ritira', 'next': self.url})
+        self.assertFalse(SeasonMembership.objects.get(member=self.member, season=current).active)
+        self.assertContains(client.get(self.url), 'Ritirato (DNF)')
+        client.post(closed_url, data)
+        self.assertFalse(SeasonMembership.objects.filter(member=self.member, season=closed).exists())

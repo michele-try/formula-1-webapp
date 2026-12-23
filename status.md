@@ -1,5 +1,21 @@
 # Stato corrente
 
+## 23 dicembre 2026 · Menu piloti, confronto e chiusura di prova
+
+Menu piloti con colore squadra e cognome in grassetto anche in `compile_test`; confronto della precisione sempre rosso (tu) e blu tratteggiato (avversario); pulsante di Ada «Chiudi tra 1 minuto» nelle stagioni di prova. [Rapporto di stato](docs/status_report.md).
+
+## 23 dicembre 2026 · Riapertura automatica del tunnel
+
+Lo script del tunnel apre da solo un tunnel nuovo se il link non è raggiungibile entro il tempo di prova (90 s, `--prova-link`), poi serve sul primo che funziona. Si ferma dopo tre tentativi falliti o al primo HTTP 429, mostrando l'ora in cui riprovare. Arresto ordinato verificato con processi veri. Nessuno dei sette tunnel reali di collaudo è diventato raggiungibile, poi HTTP 429. [Rapporto di stato](docs/status_report.md).
+
+## 23 dicembre 2026 · Guida al database e piano dei job
+
+Nuova guida [Come controllare il database](docs/how_to_control_the_database.md), con laboratorio su `compile_test` e piano dei job automatici, non ancora implementati. Blocchi Python eseguiti in ordine su una copia del gruppo. Risultati 2026 confrontati con Jolpica: 88 posizioni su 88. Quattro decisioni attese dal proprietario, elencate nella guida. [Rapporto di stato](docs/status_report.md).
+
+## 23 dicembre 2026 · Iscrizioni per stagione
+
+Migrazione 0009 installata sul database del gruppo con backup e integrità verificata. 2027 e compile_test hanno solo il gestore iscritto, gli storici mantengono i partecipanti. Banner e profilo consentono iscrizione, ritiro (DNF) e rientro. Voti conservati e segretezza verificata. Backend, Data Science, Frontend e QA reali. Django check e suite finale isolata di 286 test OK. Guida [serving Django](docs/how_django_serves.md) pronta. [Rapporto di stato](docs/status_report.md).
+
 ## 23 dicembre 2026 · Storico 2025 e regolamenti per stagione
 
 Storico 2025 unito al gruppo (24 GP, sei giocatori, 285 pronostici, 570 scelte, 144 confronti punti OK). Backup privato, righe esistenti preservate e integrità verificata. Selettori delle regole in Classifica, Statistiche e I miei piloti, calcoli alternativi in lettura e non partecipanti esclusi. Backend, Data Science, Frontend e QA reali. Django check, nessuna migrazione mancante e suite di 277 test isolati OK. [Rapporto di stato](docs/status_report.md).

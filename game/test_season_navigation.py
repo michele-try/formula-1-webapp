@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import services
-from .models import Driver, League, Membership, Pick, Prediction, Revision, Season, Session, SessionEntry, VotingWindow, Weekend
+from .models import Driver, League, Membership, Pick, Prediction, Revision, Season, SeasonMembership, Session, SessionEntry, VotingWindow, Weekend
 
 
 class SeasonNavigationTests(TestCase):
@@ -20,6 +20,7 @@ class SeasonNavigationTests(TestCase):
         cls.historical = Membership.objects.create(league=league, user=users.create_user('storico'), historical_only=True)
         cls.old = Season.objects.create(year=2026, archived=True)
         cls.current = Season.objects.create(year=2027)
+        SeasonMembership.objects.create(member=cls.player, season=cls.current)
         cls.old_gp = Weekend.objects.create(season=cls.old, round_no=1, name='Monza')
         cls.current_gp = Weekend.objects.create(season=cls.current, round_no=1, name='Monaco')
         now = timezone.now()
@@ -33,6 +34,7 @@ class SeasonNavigationTests(TestCase):
         for session in (cls.old_session, cls.pole, cls.race):
             SessionEntry.objects.create(session=session, driver=driver)
         for member in (cls.player, cls.historical):
+            SeasonMembership.objects.create(member=member, season=cls.old)
             prediction = Prediction.objects.create(member=member, session=cls.old_session)
             revision = Revision.objects.create(prediction=prediction, batch_id=uuid4())
             Pick.objects.create(revision=revision, entry=cls.old_session.entries.get(), slot='pole')
@@ -97,3 +99,41 @@ class SeasonNavigationTests(TestCase):
         services.close_window(self.manager, self.race.window)
         page = self.client.get(reverse('home'))
         self.assertEqual([row['name'] for row in page.context['league']['rows']], ['giocatore', 'gestore'])
+
+    def test_enrollment_banner_vote_withdrawal_and_public_data(self):
+        SeasonMembership.objects.filter(member=self.player, season=self.current).delete()
+        self.client.force_login(self.player.user)
+        vote_url = reverse('vote', args=[self.pole.window_id])
+        enrollment_url = reverse('season_enrollment', args=[self.current.pk])
+        pick = {'pole': self.pole.entries.get().pk}
+        for page in ('home', 'standings', 'dashboard', 'my_drivers'):
+            response = self.client.get(reverse(page), {'stagione': self.current.selector})
+            self.assertContains(response, 'Iscriviti alla stagione 2027')
+        self.assertNotContains(self.client.get(reverse('home')), 'name="pole"')
+        self.assertEqual(self.client.post(vote_url, pick).status_code, 403)
+        self.assertEqual(self.client.get(enrollment_url).status_code, 405)
+        return_url = f'{reverse("dashboard")}?stagione=2027&regole=2025'
+        self.assertRedirects(self.client.post(enrollment_url, {'azione': 'iscrivi', 'next': return_url}), return_url)
+        self.assertContains(self.client.get(reverse('home')), 'name="pole"')
+        self.assertEqual(self.client.post(vote_url, pick).status_code, 302)
+        self.client.post(enrollment_url, {'azione': 'ritira'})
+        retired = self.client.get(reverse('home'))
+        self.assertContains(retired, 'Sei ritirato dalla stagione 2027 (DNF)')
+        self.assertNotContains(retired, 'name="pole"')
+        self.assertNotContains(retired, 'name="confirm"')
+        self.assertEqual(self.client.post(vote_url, pick).status_code, 403)
+        self.assertEqual(retired.context['windows'][0]['sessions'][0]['fields'][0]['pick'].pk,
+                         pick['pole'])
+        self.client.force_login(self.manager.user)
+        services.close_window(self.manager, self.pole.window)
+        services.publish(self.manager, self.pole, pick)
+        page = self.client.get(reverse('home'))
+        self.assertEqual([row['name'] for row in page.context['league']['rows']], ['giocatore'])
+        ranking = self.client.get(reverse('standings'))
+        self.assertContains(ranking, '<abbr title="Ritirato dalla stagione">DNF</abbr>')
+        self.assertContains(ranking, 'data-dnf="true"')
+        self.assertEqual(next(row['total'] for row in ranking.context['ranking'] if row['dnf']), 5)
+        self.client.force_login(self.player.user)
+        self.client.post(enrollment_url, {'azione': 'iscrivi'})
+        self.assertContains(self.client.get(reverse('home')), 'name="P1"')
+        self.assertNotContains(self.client.get(reverse('standings')), '<abbr title="Ritirato dalla stagione">DNF</abbr>')

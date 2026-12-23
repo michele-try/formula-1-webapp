@@ -1,5 +1,43 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 23 dicembre 2026 · Menu piloti, confronto e chiusura di prova
+
+Il menu dei piloti mostra colore della squadra e cognome in grassetto, nella scelta e nell'elenco. È tornato attivo anche in `compile_test`, dove dal 21 dicembre si usavano i menu nativi perché sul dispositivo del proprietario l'elenco non si apriva. La causa di allora non è stata trovata: va riprovato su quel dispositivo.
+
+Nel confronto della precisione la propria barra resta rossa e quella dell'avversario è sempre blu tratteggiata. Gli altri grafici mantengono i colori personali dei giocatori.
+
+`schedule_close` imposta la scadenza a un minuto e lascia che la votazione si chiuda da sola, come in un GP vero. Il Lead l'ha limitata alle stagioni di prova, perché in una vera sostituirebbe l'orario previsto. Il reset riporta queste finestre alla chiusura manuale. Provata in Chromium su una copia del gruppo, senza modificare il database originale.
+
+Il QA indipendente ha verificato permessi, segretezza, finestra congiunta e reset. Corretti dal Lead: l'etichetta «Q1» fuorviante nelle stagioni di prova e la programmazione di una sessione annullata. I due fallimenti intermittenti di `test_scenarios_a2` sono spiegati: arretrando l'orologio di 2 secondi si ottengono gli stessi errori. Quei test ora non dipendono dall'orologio del PC.
+
+## 23 dicembre 2026 · Riapertura automatica del tunnel
+
+Se il link non diventa raggiungibile entro 90 secondi, `scripts/run_tunnel.py` ferma tunnel e server, attende un secondo e apre un tunnel nuovo. Un link già verificato non viene mai sostituito. Su decisione del proprietario lo script si ferma dopo tre tentativi falliti. Con HTTP 429 si ferma subito e mostra l'ora dopo cui riprovare, letta da `Retry-After`. Il tempo di prova supera i 60 secondi per cui i resolver ricordano un nome non ancora pubblicato.
+
+Il QA indipendente ha trovato due casi in cui Ctrl+C poteva lasciare processi accesi e altri difetti minori, corretti dal Lead. Prova con 22 arresti su processi veri (cloudflared e server finti): nessun orfano. Django check superato. La suite, divisa in quattro gruppi, ha superato 292 test su 293. Il fallimento, `test_idempotent_and_restore`, non riguarda il tunnel: dipende dall'orologio del PC che torna indietro, come riprodotto in seguito.
+
+**Aperto:** nei sette tunnel reali di collaudo il link non è mai stato raggiungibile. In quello esaminato nel dettaglio Cloudflare confermava la connessione, ma il nome non esisteva nel DNS. Poi Cloudflare ha risposto HTTP 429. Un tunnel nominato con dominio proprio resta la soluzione da valutare.
+
+## 23 dicembre 2026 · Guida al database e piano dei job
+
+La [guida](how_to_control_the_database.md) spiega come aggiungere un GP, pubblicare e rettificare risultati, scrivere aggregazioni e leggere le query delle statistiche. Il Lead ha eseguito i blocchi Python in ordine su una copia del database del gruppo; nessun codice applicativo è cambiato e la suite di test non è stata rieseguita. Nessuno specialista avviato.
+
+Apertura e chiusura dei voti sono già un confronto con l'ora del server e non richiedono job. Per risultati, piloti, calendario e backup il Lead propone comandi Django lanciati da un timer di sistema, senza Celery. Jolpica riproduce tutte le 88 posizioni dei 22 GP 2026 con risultato; OpenF1 è stato provato su Las Vegas e Qatar. Il numero del round differisce tra le fonti e il nostro calendario, quindi l'abbinamento va fatto per data e ora. Restano da decidere automatismo o conferma, rettifiche tardive, canale degli avvisi e server.
+
+## 23 dicembre 2026 · Iscrizioni volontarie per stagione
+
+Aggiunta `SeasonMembership` con vincolo univoco sul membro della lega e la stagione. Un'iscrizione attiva consente il voto, il ritiro cambia lo stato mantenendo i pronostici, revisioni e punteggi. La reiscrizione riattiva lo stesso record. Il gestore è iscritto automaticamente alle stagioni aperte e può amministrarle. Il banner delle pagine stagionali e la sezione iscrizioni del profilo si appoggiano a POST autenticati con protezione CSRF. Le stagioni archiviate non consentono modifiche alle iscrizioni.
+
+La classifica mostra i ritirati in fondo come DNF, senza posizione o medaglia anche ordinando le colonne. I loro voti e punti pubblici continuano a entrare nelle statistiche, con la segretezza delle sessioni ancora aperte. Gli utenti mai iscritti consultano i dati di gruppo e non sono conteggiati come giocatori della stagione. La decisione del Lead è consentire la reiscrizione con recupero della posizione basata sui punti già ottenuti.
+
+Migrazione 0009 verificata su copia di collaudo e applicata al database del gruppo dopo un backup SQLite privato. Verificata l'integrità e la conservazione di tutte le righe originali. Nel 2027 e in compile_test è iscritto solo il gestore. Lo storico 2025 conserva sei giocatori e 647 punti originali, il 2026 nove giocatori e 775 punti originali. Il Lead ha provato iscrizione, ritiro e reiscrizione su copia del gruppo.
+
+Backend, Data Science e Frontend effettivamente avviati in parallelo. QA indipendente ha poi verificato tre scenari end-to-end con CSRF, isolamento tra le stagioni, accesso illegittimo, ritiro con pronostico segreto e rientro. Test mirati backend 26, analytics 44, frontend 18 e 8, QA 3, scenari Lead 125 superati. Resta da collaudare un browser reale; PostgreSQL concorrente non provato.
+
+La nuova [guida al serving Django](how_django_serves.md) segue il comando locale del proprietario, descrive il ciclo `socketserver.BaseServer.serve_forever()`, i thread, autoreload, il protocollo WSGI, middleware, URL, ORM e risposta HTML. Verificata l'implementazione reale Django 5.2.20 e Python 3.13 installata nel progetto.
+
+Controlli finali del Lead superati: `manage.py check`, `makemigrations --check --dry-run` e suite completa su database SQLite isolato con `manage.py test --parallel 4 --noinput`, 286 test OK. Una fixture di visualizzazione preesistente è stata aggiornata iscrivendo il giocatore esplicitamente, coerentemente con il nuovo requisito.
+
 ## 23 dicembre 2026 · Storico 2025 e regolamenti a confronto
 
 Il foglio 2025 è stato importato in `gruppo.sqlite3` con la stagione archiviata e gli account esistenti. Il comando `unisci_storico_2025` verifica il regolamento, le corrispondenze tra i fogli e ogni punteggio per GP in una transazione. La copia di sicurezza privata del database precedente è in `.local/`. Importati 24 GP, 48 sessioni, 6 giocatori, 285 pronostici e 570 scelte. Tutti i 144 punteggi per GP coincidono. Integrità SQLite e chiavi esterne verificate; tutte le righe preesistenti preservate integralmente.

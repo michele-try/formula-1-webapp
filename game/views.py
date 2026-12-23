@@ -17,7 +17,7 @@ from django.views.i18n import set_language
 from . import services
 from .circuits import flag_svg, track_for
 from .models import (
-    Driver, League, Membership, ResultVersion, Revision, Season, Session, SessionEntry, SessionResult, Team,
+    Driver, League, Membership, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry, SessionResult, Team,
     Weekend,
 )
 
@@ -44,6 +44,17 @@ def active_members():
     return Membership.objects.filter(
         league_id=default_group, active=True, user__is_active=True, historical_only=False,
     ).select_related('league', 'user')
+
+
+def enrollment_status(member, season):
+    if season is None:
+        return None
+    enrollment = SeasonMembership.objects.filter(member=member, season=season).first()
+    if member.manager and not season.archived:
+        return 'manager'
+    if enrollment is None:
+        return 'not_enrolled'
+    return 'active' if enrollment.active else 'withdrawn'
 
 
 class LeagueLoginForm(AuthenticationForm):
@@ -112,6 +123,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
     now = timezone.now()
     sessions = weekend.sessions.all()
     archived = weekend.season.archived
+    can_vote = not archived and enrollment_status(member, weekend.season) in ('manager', 'active')
     closed = [s.pk for s in sessions if archived or (s.window.deadline and s.window.deadline <= now)]
     # Anche per il gestore, il filtro di segretezza precede la lettura delle scelte.
     members = [member]
@@ -120,11 +132,10 @@ def voting_windows(member, weekend, pending_window=None, data=None):
         roster = Membership.objects.filter(league=member.league, active=True, user__is_active=True)
         if not archived:
             roster = roster.filter(historical_only=False)
-        members = list(roster.select_related('user').order_by('user__username'))
         # La presenza in una sessione chiusa resta pubblica anche quando una
         # scadenza anticipata rende il pronostico precedentemente inviato non valido.
         public_votes = Revision.objects.filter(
-            prediction__member__in=members, prediction__session__weekend__season=weekend.season,
+            prediction__member__in=roster, prediction__session__weekend__season=weekend.season,
         )
         if not archived:
             public_votes = public_votes.filter(
@@ -133,8 +144,13 @@ def voting_windows(member, weekend, pending_window=None, data=None):
                   prediction__session__window__closes_at__lte=now),
             )
         visible_members = set(public_votes.values_list('prediction__member_id', flat=True))
-        if not archived:
-            visible_members.update(player.pk for player in members if not player.manager)
+        visible_members.update(roster.filter(
+            manager=False, season_memberships__season=weekend.season,
+            season_memberships__active=True,
+        ).values_list('pk', flat=True))
+        members = list(roster.filter(
+            Q(pk__in=visible_members) | Q(pk=member.pk),
+        ).select_related('user').order_by('user__username'))
     # Stessa regola dei punteggi: l'ultima versione salvata prima del limite effettivo.
     revisions = services.counted_revisions().filter(
         Q(prediction__member=member) | Q(prediction__session_id__in=closed),
@@ -197,7 +213,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
                 text = gettext('%(driver)s non partecipa più a questa sessione') % {'driver': pick.driver.short_name}
                 if substitute:
                     text += gettext(' (sostituito da %(driver)s)') % {'driver': substitute.driver.short_name}
-                if group['is_open'] and not session.cancelled:
+                if group['is_open'] and can_vote and not session.cancelled:
                     text += gettext('. Il tuo voto resta su di lui e non vale punti: aggiornalo se vuoi.')
                 else:
                     text += gettext('. Il voto resta su di lui e non vale punti.')
@@ -207,7 +223,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
         for slot in slots:
             pick = personal.get(slot)
             selected = pick.pk if pick else None
-            if pending_window == window.pk and group['is_open']:
+            if pending_window == window.pk and group['is_open'] and can_vote:
                 selected = next((e.pk for e in entries if str(e.pk) == data.get(slot)), None)
             fields.append({
                 'slot': slot, 'entries': entries, 'selected': selected, 'pick': pick,
@@ -215,7 +231,7 @@ def voting_windows(member, weekend, pending_window=None, data=None):
             })
         item = {
             # A finestra aperta una sessione annullata non accetta voti.
-            'votable': group['is_open'] and not session.cancelled,
+            'votable': group['is_open'] and can_vote and not session.cancelled,
             'session': session, 'fields': fields, 'submitted_at': submitted_at, 'submitted': submitted,
             'score': score, 'published': published and not session.cancelled,
             'revealed': revealed, 'warnings': warnings, 'cancelled': session.cancelled,
@@ -319,6 +335,7 @@ def render_weekend(request, member, season, weekend_id, *, status=200, pending_w
         return render(request, 'game/no_weekend.html', {'member': member, 'seasons': seasons})
     context = calendar(member, season, weekend_id)
     context['seasons'] = seasons
+    context['enrollment_status'] = enrollment_status(member, season)
     if context['weekend'] is None:
         return render(request, 'game/no_weekend.html', context)
     context['windows'] = voting_windows(member, context['weekend'], pending_window, request.POST)
@@ -393,6 +410,10 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
         elif action == 'close':
             services.close_window(member, session.window)
             success = gettext('Votazione chiusa.')
+        elif action == 'schedule':
+            deadline = services.schedule_close(member, session.window)
+            success = gettext('La votazione si chiuderà da sola alle %(time)s.') % {
+                'time': timezone.localtime(deadline).strftime('%H:%M:%S')}
         elif action in ('annulla', 'ripristina'):
             services.cancel_session(member, session, cancelled=action == 'annulla')
             before_deadline = session.window.deadline is None or timezone.now() < session.window.deadline
@@ -439,7 +460,10 @@ def render_report(request, member, season, template):
     if scoring_code not in RULES:
         raise Http404
     scoring_rule = RULES[scoring_code]
-    context = {'member': member, 'season': season, 'seasons': seasons}
+    context = {
+        'member': member, 'season': season, 'seasons': seasons,
+        'enrollment_status': enrollment_status(member, season),
+    }
     # ?versus=<pk>: confronto di precisione, validato in analytics.report.
     context.update(report(
         member, season, versus=request.GET.get('versus'), scoring_rules=scoring_code,

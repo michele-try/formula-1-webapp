@@ -1110,3 +1110,72 @@ msgstr "The average includes every player with at least one closed prediction in
 
 msgid "La linea nera indica il tuo risultato personale."
 msgstr "The black line shows your personal result."
+
+msgid "Iscrizione alla stagione confermata."
+msgstr "Season registration confirmed."
+
+msgid "Ritiro dalla stagione confermato."
+msgstr "Withdrawal from the season confirmed."
+
+#, python-format
+msgid "Sei ritirato dalla stagione %(year)s (DNF)"
+msgstr "You have withdrawn from the %(year)s season (DNF)"
+
+#, python-format
+msgid "Iscriviti alla stagione %(year)s"
+msgstr "Join the %(year)s season"
+
+msgid "Iscriviti per poter inviare pronostici e partecipare alla classifica della stagione."
+msgstr "Join to submit predictions and take part in the season standings."
+
+msgid "Iscriviti di nuovo"
+msgstr "Rejoin"
+
+msgid "Iscriviti"
+msgstr "Join"
+
+msgid "Iscrizioni alle stagioni"
+msgstr "Season registrations"
+
+msgid "Puoi scegliere a quali stagioni aperte partecipare. Se ti ritiri, conservi i pronostici e i punti già ottenuti e compari come DNF in classifica."
+msgstr "Choose which open seasons to join. If you withdraw, your predictions and points are retained and you appear as DNF in the standings."
+
+msgid "Conclusa"
+msgstr "Completed"
+
+msgid "Gestore"
+msgstr "Manager"
+
+msgid "Iscritto"
+msgstr "Registered"
+
+msgid "Ritirato (DNF)"
+msgstr "Withdrawn (DNF)"
+
+msgid "Non iscritto"
+msgstr "Not registered"
+
+msgid "Ritirati"
+msgstr "Withdraw"
+
+msgid "Nessuna stagione disponibile."
+msgstr "No seasons available."
+
+msgid "Ritirato dalla stagione"
+msgstr "Withdrawn from the season"
+
+msgid "DNF indica un giocatore ritirato dalla stagione."
+msgstr "DNF indicates a player who has withdrawn from the season."
+
+msgid "Solo stagione di prova: la votazione si chiude da sola dopo un minuto, come in un GP vero. Poi ricarica la pagina."
+msgstr "Test season only: voting closes by itself after one minute, as in a real GP. Then reload the page."
+
+msgid "Chiudi tra 1 minuto"
+msgstr "Close in 1 minute"
+
+#, python-format
+msgid "La votazione si chiuderà da sola alle %(time)s."
+msgstr "Voting will close automatically at %(time)s."
+
+msgid "La chiusura automatica è già programmata."
+msgstr "Automatic closing is already scheduled."

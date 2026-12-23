@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% translate 'F1 tra amici' %}{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'game/style.css' %}">
+  <link rel="stylesheet" href="{% static 'game/style.css' %}?v=piloti-v2">
   {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -84,6 +84,25 @@
     {% for message in messages %}
       <p class="notice {{ message.tags }}" role="alert">{{ message }}</p>
     {% endfor %}
+    {% if season and not season.archived and request.resolver_match.url_name != 'account' %}
+      {% if enrollment_status == 'not_enrolled' or enrollment_status == 'withdrawn' %}
+      <aside class="card enrollment-banner" aria-labelledby="enrollment-banner-heading">
+        <div>
+          <h2 id="enrollment-banner-heading">
+            {% if enrollment_status == 'withdrawn' %}{% blocktranslate with year=season.selector %}Sei ritirato dalla stagione {{ year }} (DNF){% endblocktranslate %}
+            {% else %}{% blocktranslate with year=season.selector %}Iscriviti alla stagione {{ year }}{% endblocktranslate %}{% endif %}
+          </h2>
+          <p>{% translate 'Iscriviti per poter inviare pronostici e partecipare alla classifica della stagione.' %}</p>
+        </div>
+        <form method="post" action="{% url 'season_enrollment' season.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="azione" value="iscrivi">
+          <input type="hidden" name="next" value="{% if request.method == 'POST' and weekend %}{% url 'weekend' weekend.pk %}{% else %}{{ request.get_full_path }}{% endif %}">
+          <button type="submit" class="primary">{% if enrollment_status == 'withdrawn' %}{% translate 'Iscriviti di nuovo' %}{% else %}{% translate 'Iscriviti' %}{% endif %}</button>
+        </form>
+      </aside>
+      {% endif %}
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   <script>

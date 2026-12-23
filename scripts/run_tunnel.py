@@ -9,7 +9,9 @@ Il comando applica le migrazioni al database del gruppo, avvia gunicorn su
 127.0.0.1 (porta libera), apre ``cloudflared tunnel --url`` verso quella
 porta, stampa l'indirizzo https://….trycloudflare.com da mandare agli amici e
 resta attivo finché non si preme Ctrl+C (o arriva SIGTERM): allora ferma
-tunnel e server. Non stampa password e rifiuta i database demo.
+tunnel e server. Se il link non diventa raggiungibile entro il tempo di prova,
+chiude il tunnel e ne apre uno nuovo, al massimo tre in tutto; un link già
+verificato non viene mai sostituito. Non stampa password e rifiuta i database demo.
 """
 
 import argparse
@@ -28,7 +30,8 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -41,6 +44,15 @@ PROBE_INTERVAL = 15
 HEALTHY_PROBE_INTERVAL = 60
 PROBE_TIMEOUT = 4
 PROBE_DEADLINE = 45
+# I resolver ricordano per 60 secondi un nome ancora inesistente: una prova più
+# breve scarterebbe anche tunnel sul punto di funzionare.
+LINK_TRIAL = 90
+RETRY_PAUSE = 1
+FAILURE_PAUSE = 5
+# Troppi tunnel in poco tempo fanno scattare il blocco di Cloudflare (HTTP 429).
+MAX_ATTEMPTS = 3
+QUICK_TUNNEL_API = 'api.trycloudflare.com'
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 PUBLIC_RESOLVERS = (
     ('cloudflare-dns.com', '1.1.1.1', '/dns-query'),
     ('dns.google', '8.8.8.8', '/resolve'),
@@ -51,6 +63,18 @@ LOCAL_DNS_LOCK = threading.Lock()
 
 class Stop(Exception):
     """Richiesta di arresto (Ctrl+C o SIGTERM)."""
+
+
+class LinkUnreachable(Exception):
+    """Il link non è mai stato raggiungibile durante il tempo di prova."""
+
+
+class TunnelFailed(RuntimeError):
+    """cloudflared non si è connesso o si è chiuso."""
+
+
+class RateLimited(TunnelFailed):
+    """Cloudflare rifiuta temporaneamente di creare altri tunnel."""
 
 
 def demo_reason(path):
@@ -74,7 +98,7 @@ def demo_reason(path):
 def tunnel_host(log_text):
     """Ricava l'host del tunnel rapido dal log di cloudflared."""
     for match in URL_PATTERN.finditer(log_text):
-        if match[1] != 'api.trycloudflare.com':
+        if match[1] != QUICK_TUNNEL_API:
             return match[1]
     return None
 
@@ -85,18 +109,48 @@ def wait_for_tunnel(tunnel, log_path, pidfile, timeout):
     while True:
         log = log_path.read_text(errors='replace')
         if re.search(r'Too Many Requests|(?:HTTP[\d/.]*|status(?: code)?)\D{0,6}429\b', log, re.I):
-            raise RuntimeError('Cloudflare ha limitato le richieste (HTTP 429). '
-                               'Attendi prima di riaprire il tunnel.')
+            raise RateLimited('Cloudflare ha limitato le richieste (HTTP 429). '
+                              'Attendi prima di riaprire il tunnel.')
         if tunnel.poll() is not None:
-            raise RuntimeError(f'cloudflared si è fermato prima della connessione.\n{log[-1500:]}')
+            raise TunnelFailed(f'cloudflared si è fermato prima della connessione.\n{log[-1500:]}')
         host = tunnel_host(log)
         # cloudflared crea --pidfile dopo la prima connessione riuscita.
         if host and (pidfile.exists() or 'Registered tunnel connection' in log):
             return host
         if time.monotonic() >= deadline:
-            raise RuntimeError(f'Cloudflare non ha confermato il tunnel entro {timeout} secondi. '
+            raise TunnelFailed(f'Cloudflare non ha confermato il tunnel entro {timeout} secondi. '
                                'Controlla la rete o aumenta --attesa.')
         time.sleep(0.5)
+
+
+def rate_limit_seconds():
+    """Secondi di blocco dichiarati da Cloudflare, o None se non li indica.
+
+    cloudflared non riporta Retry-After nel log: serve una richiesta diretta.
+    """
+    connection = http.client.HTTPSConnection(QUICK_TUNNEL_API, timeout=10)
+    try:
+        connection.request('POST', '/tunnel', headers={'Content-Type': 'application/json'})
+        response = connection.getresponse()
+        value = response.getheader('Retry-After') or ''
+        if response.status == 429 and value.isascii() and value.isdigit():
+            return int(value)
+    except (OSError, http.client.HTTPException):
+        pass
+    finally:
+        connection.close()
+    return None
+
+
+def rate_limit_message(seconds, now):
+    if seconds is None:
+        return ('Cloudflare ha bloccato temporaneamente i nuovi tunnel (HTTP 429) senza '
+                'indicare la durata. Aspetta almeno un’ora prima di riprovare.')
+    # Arrotonda al minuto successivo, così l'ora mostrata non è mai troppo presto.
+    retry = (now + timedelta(seconds=seconds)).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    when = retry.strftime('%H:%M' if retry.date() == now.date() else '%H:%M del %d/%m')
+    return ('Cloudflare ha bloccato temporaneamente i nuovi tunnel (HTTP 429). '
+            f'Riprova dopo le {when}; prima è inutile rilanciare lo script.')
 
 
 def local_records(host, timeout):
@@ -214,7 +268,7 @@ def probe_tunnel(host):
     return None
 
 
-def print_tunnel_status(host, status):
+def print_tunnel_status(host, status, verified=False):
     if status == 'local':
         print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
         print('Pagina di accesso verificata via HTTPS con il DNS locale.', flush=True)
@@ -223,10 +277,12 @@ def print_tunnel_status(host, status):
         print('Pagina di accesso verificata via HTTPS tramite DNS pubblico. '
               'Il DNS o la connessione locale possono essere ancora in ritardo. '
               'Prova il link dal telefono; il controllo continuerà.', flush=True)
+    elif verified:
+        print('\nIl link non risponde più via HTTPS. Il tunnel resta acceso con lo stesso '
+              f'indirizzo e il controllo continua: https://{host}/', flush=True)
     else:
-        print('\nIl link non è ancora raggiungibile via HTTPS. '
-              'Il tunnel resta acceso e riproverà automaticamente con lo stesso indirizzo.',
-              flush=True)
+        print('\nIl link non è ancora raggiungibile via HTTPS: continuo a provare. '
+              'Non condividerlo ancora, potrebbe essere sostituito.', flush=True)
         print(f'Link da verificare: https://{host}/', flush=True)
 
 
@@ -261,7 +317,14 @@ def parse_args(argv=None):
     parser.add_argument(
         '--attesa', type=int, default=60, metavar='SECONDI',
         help="Secondi massimi per l'indirizzo e la connessione del tunnel (predefinito: %(default)s).")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        '--prova-link', type=int, default=LINK_TRIAL, metavar='SECONDI',
+        help='Secondi concessi al link per diventare raggiungibile prima di aprire un '
+             'tunnel nuovo (predefinito: %(default)s).')
+    args = parser.parse_args(argv)
+    if args.prova_link < 10:
+        parser.error('--prova-link deve essere almeno 10')
+    return args
 
 
 def prepare_database(db):
@@ -334,15 +397,44 @@ def stop_process(child):
             child.wait()
 
 
+@contextmanager
+def deferred_stop():
+    """Rimanda Ctrl+C e simili alla fine del blocco.
+
+    Non basta una maschera dei segnali: il kernel li consegnerebbe a un altro
+    thread, e i processi avviati nel blocco la erediterebbero.
+    """
+    received = []
+    previous = {sig: signal.signal(sig, lambda signum, frame: received.append(signum))
+                for sig in STOP_SIGNALS}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        if received:
+            signal.raise_signal(received[0])
+
+
+def start_child(children, *args, **kwargs):
+    """Avvia e registra il processo senza che un arresto possa perderlo."""
+    with deferred_stop():
+        child = subprocess.Popen(*args, **kwargs)
+        children.append(child)
+    return child
+
+
 def stop_all(children):
-    for child in children:  # ordine di avvio: prima il tunnel, poi il server
-        stop_process(child)
+    with deferred_stop():
+        while children:  # ordine di avvio: prima il tunnel, poi il server
+            stop_process(children[0])
+            children.pop(0)
 
 
 def on_signal(signum, frame):
     # Un secondo Ctrl+C non deve interrompere l'arresto ordinato dei figli.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    for sig in STOP_SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
     raise Stop
 
 
@@ -352,6 +444,40 @@ def fail(message):
 
 
 def run(args, db, cloudflared):
+    """Apre tunnel finché un link funziona, poi serve su quello fino all'arresto."""
+    children = []
+    try:
+        return keep_trying(args, db, cloudflared, children)
+    finally:
+        stop_all(children)  # rete di sicurezza se l'arresto arriva durante un cambio
+
+
+def keep_trying(args, db, cloudflared, children):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return serve_tunnel(args, db, cloudflared, children)
+        except RateLimited:
+            return fail('\n' + rate_limit_message(rate_limit_seconds(), datetime.now()))
+        except LinkUnreachable:
+            pause = RETRY_PAUSE
+            print('\nIl link non è mai stato raggiungibile nel tempo di prova: tunnel chiuso.',
+                  flush=True)
+        except TunnelFailed as error:
+            # Al primo avvio un errore va mostrato subito (per esempio rete assente).
+            if attempt == 1:
+                return fail(str(error))
+            pause = FAILURE_PAUSE
+            print(f'\n{error}', flush=True)
+        if attempt < MAX_ATTEMPTS:
+            print(f'Apro un tunnel nuovo tra {pause} s '
+                  f'(tentativo {attempt + 1} di {MAX_ATTEMPTS}).', flush=True)
+            time.sleep(pause)
+    return fail(f'\nNessun link funzionante in {MAX_ATTEMPTS} tentativi: mi fermo, perché insistere '
+                'può far scattare il blocco di Cloudflare. Riprova più tardi.')
+
+
+def serve_tunnel(args, db, cloudflared, children):
+    """Un solo tunnel: solleva LinkUnreachable se il link non funziona mai."""
     with ExitStack() as cleanup:
         workdir = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix='f1-tunnel-')))
         listener = cleanup.enter_context(socket.socket())
@@ -361,28 +487,22 @@ def run(args, db, cloudflared):
         log_path = workdir / 'cloudflared.log'
         pidfile = workdir / 'cloudflared.pid'
         log = cleanup.enter_context(log_path.open('w'))
-        children = []
         cleanup.callback(stop_all, children)
 
         print('Apro il tunnel…', flush=True)
         # Sessione separata: Ctrl+C arriva solo a questo script, che ferma
         # i figli nell'ordine giusto (prima il tunnel, poi il server).
-        tunnel = subprocess.Popen(
-            [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
+        tunnel = start_child(
+            children, [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
              '--pidfile', str(pidfile), '--url', f'http://127.0.0.1:{port}'],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
         )
-        children.append(tunnel)
-        try:
-            host = wait_for_tunnel(tunnel, log_path, pidfile, args.attesa)
-        except RuntimeError as error:
-            return fail(str(error))
+        host = wait_for_tunnel(tunnel, log_path, pidfile, args.attesa)
 
-        server = subprocess.Popen(
-            server_command(listener.fileno(), args.workers), pass_fds=(listener.fileno(),),
+        server = start_child(
+            children, server_command(listener.fileno(), args.workers), pass_fds=(listener.fileno(),),
             env=server_env(host, db, workdir), cwd=PROJECT, start_new_session=True,
         )
-        children.append(server)
         listener.close()
         if not server_ready(port, host, server):
             return fail('Il server non risponde: vedi i messaggi di gunicorn qui sopra.')
@@ -390,10 +510,12 @@ def run(args, db, cloudflared):
         print(f'\nVerifico il link HTTPS: https://{host}/', flush=True)
         print('Comunica le credenziali a ciascun amico in privato, separatamente.', flush=True)
         print(f'Database del gruppo: {db}', flush=True)
-        print("L'indirizzo cambia a ogni avvio. Ctrl+C per fermare tunnel e server.\n",
+        print("L'indirizzo cambia a ogni nuovo tunnel. Ctrl+C per fermare tunnel e server.\n",
               flush=True)
         last_status = object()
+        verified = False
         next_probe = time.monotonic()
+        trial_end = next_probe + args.prova_link
         probe_worker = None
         probe_result = []
 
@@ -405,26 +527,38 @@ def run(args, db, cloudflared):
                 return fail('Il server si è fermato: chiudo il tunnel.')
             if tunnel.poll() is not None:
                 tail = log_path.read_text(errors='replace')[-1500:]
-                return fail(f'Il tunnel si è chiuso: fermo il server.\n{tail}')
+                message = f'Il tunnel si è chiuso: fermo il server.\n{tail}'
+                if not verified:
+                    raise TunnelFailed(message)
+                return fail(message)
             now = time.monotonic()
             if probe_worker is None and now >= next_probe:
                 probe_result.clear()
                 probe_worker = threading.Thread(target=check_link, daemon=True)
-                probe_deadline = now + PROBE_DEADLINE
+                probe_started, probe_deadline = now, now + PROBE_DEADLINE
                 probe_worker.start()
             if probe_worker is not None and not probe_worker.is_alive():
                 status = probe_result[0] if probe_result else None
                 if status != last_status:
-                    print_tunnel_status(host, status)
+                    print_tunnel_status(host, status, verified)
                     last_status = status
+                verified = verified or status is not None
                 interval = HEALTHY_PROBE_INTERVAL if status == 'local' else PROBE_INTERVAL
                 next_probe = now + interval
+                if not verified:
+                    # L'ultimo controllo parte sempre alla scadenza della prova.
+                    next_probe = min(next_probe, max(now, trial_end))
                 probe_worker = None
             elif probe_worker is not None and now >= probe_deadline and last_status is not None:
                 # Nessun secondo worker durante un controllo lento. Il monitor
                 # dei figli e Ctrl+C restano reattivi anche in questo caso.
-                print_tunnel_status(host, None)
+                print_tunnel_status(host, None, verified)
                 last_status = None
+            # Un controllo in corso può ancora riuscire: si aspetta il suo esito,
+            # ma non oltre PROBE_DEADLINE. Dopo la verifica il link non cambia più.
+            if not verified and now >= trial_end and (
+                    probe_started >= trial_end if probe_worker is None else now >= probe_deadline):
+                raise LinkUnreachable
             time.sleep(1)
 
 
@@ -451,7 +585,9 @@ def main(argv=None):
               f'  {prefix}poetry run python manage.py giocatori '
               '--settings=config.settings_tunnel aggiungi NOME', flush=True)
 
-    previous = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGINT, signal.SIGTERM)}
+    # Con nohup SIGHUP è già ignorato e deve restarlo.
+    previous = {sig: signal.signal(sig, on_signal) for sig in STOP_SIGNALS
+                if signal.getsignal(sig) != signal.SIG_IGN}
     try:
         return run(args, db, cloudflared)
     except Stop:

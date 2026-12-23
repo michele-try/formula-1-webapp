@@ -19,15 +19,15 @@
     </tr></thead>
     <tbody>
       {% for player in ranking %}
-      <tr{% if player.me or player.medal %} class="{% if player.me %}personal{% endif %}{% if player.me and player.medal %} {% endif %}{% if player.medal %}medal medal-{{ player.medal }}{% endif %}"{% endif %}>
-        <td data-sort="{{ player.rank }}">{{ player.rank }}{% if lang == 'it' %}°{% endif %}</td><th scope="row" data-sort="{{ player.name }}">{{ player.name }}</th>
+      <tr{% if player.dnf %} data-dnf="true"{% endif %}{% if player.me or player.medal %} class="{% if player.me %}personal{% endif %}{% if player.me and player.medal %} {% endif %}{% if player.medal %}medal medal-{{ player.medal }}{% endif %}"{% endif %}>
+        <td data-sort="{% if player.dnf %}Infinity{% else %}{{ player.rank }}{% endif %}">{% if player.dnf %}<abbr title="{% translate 'Ritirato dalla stagione' %}">DNF</abbr>{% else %}{{ player.rank }}{% if lang == 'it' %}°{% endif %}{% endif %}</td><th scope="row" data-sort="{{ player.name }}">{{ player.name }}</th>
         <td data-sort="{{ player.pole }}">{{ player.pole }}</td><td data-sort="{{ player.race }}">{{ player.race }}</td><td data-sort="{{ player.bonus }}">{{ player.bonus }}</td>
         <td data-sort="{{ player.total }}"><strong>{{ player.total }}</strong></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  <p class="stats-note">{% translate 'A parità di punti si condivide la posizione e la medaglia.' %}<span data-sort-hint hidden> {% translate 'Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.' %}</span> {% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.' %}</p>
+  <p class="stats-note">{% translate 'A parità di punti si condivide la posizione e la medaglia.' %}<span data-sort-hint hidden> {% translate 'Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.' %}</span> {% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.' %} {% translate 'DNF indica un giocatore ritirato dalla stagione.' %}</p>
 </section>
 <h2 class="stats-heading">{% translate 'Punti per weekend' %}</h2>
 <div class="weekend-list">

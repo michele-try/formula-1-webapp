@@ -16,7 +16,7 @@ from . import analytics
 from .analytics import _pair_order, _rank, report
 from .roster_2026 import TEAMS
 from .models import (
-    DEFAULT_TEAM_COLOR, Driver, League, Membership, Season, Session, SessionEntry, SessionScore, VotingWindow, Weekend,
+    DEFAULT_TEAM_COLOR, Driver, League, Membership, Season, SeasonMembership, Session, SessionEntry, SessionScore, VotingWindow, Weekend,
 )
 from .services import cancel_session, close_window, publish, replace_entry, vote
 
@@ -28,6 +28,8 @@ class AnalyticsBase(TestCase):
         cls.season = Season.objects.get(year=2027)
         cls.ada = Membership.objects.get(user__username='ada')
         cls.bruno = Membership.objects.get(user__username='bruno')
+        for player in (cls.ada, cls.bruno):
+            SeasonMembership.objects.get_or_create(member=player, season=cls.season)
         cls.now = timezone.now() - timedelta(minutes=1)
         VotingWindow.objects.update(opens_at=cls.now - timedelta(days=3))
         cls.pole, cls.race, cls.joint_pole, cls.joint_race = Session.objects.order_by(
@@ -45,6 +47,7 @@ class AnalyticsBase(TestCase):
         return {k: str(session.entries.get(driver__code=v).pk) for k, v in slots.items()}
 
     def submit(self, player, session, data, minutes=5):
+        SeasonMembership.objects.get_or_create(member=player, season=session.weekend.season)
         with patch('game.services.timezone.now', return_value=self.now - timedelta(minutes=minutes)):
             vote(player, session.window, data)
 
@@ -250,6 +253,7 @@ class AnalyticsTests(AnalyticsBase):
                 league=self.ada.league, user=get_user_model().objects.create_user(f'pilota{i}'),
             ))
         counts = [6, 8, 7, 7, 6, 6, 0]
+        SeasonMembership.objects.get_or_create(member=members[-1], season=self.season)
         winner = self.pole.entries.get(driver__code='NOR')
         loser = self.pole.entries.get(driver__code='HAM')
         for index in range(17):
@@ -302,6 +306,8 @@ class AnalyticsTests(AnalyticsBase):
 
         self.season.archived = True
         self.season.save(update_fields=['archived'])
+        # Nello storico importato le iscrizioni provengono dai partecipanti del foglio.
+        SeasonMembership.objects.filter(member=self.bruno, season=self.season).delete()
         archived = report(self.ada, self.season)
         self.assertEqual([(row['name'], row['total']) for row in archived['ranking']], [('storico', 5)])
         with self.assertRaises(PermissionDenied):
@@ -729,6 +735,7 @@ class NonVoterChartTests(AnalyticsBase):
         self.carla = Membership.objects.create(
             user=get_user_model().objects.create_user('carla'), league=self.ada.league,
         )
+        SeasonMembership.objects.create(member=self.carla, season=self.season)
         self.submit(self.ada, self.pole, self.qualification)
         # Bruno vota e sbaglia: 0 punti, ma compare nei grafici.
         self.submit(self.bruno, self.pole, self.data(self.pole, pole='LEC'))
@@ -1009,6 +1016,7 @@ class VersusTests(AnalyticsBase):
         self.carla = Membership.objects.create(  # iscritta che non vota (gestore)
             user=get_user_model().objects.create_user('carla'), league=league,
         )
+        SeasonMembership.objects.create(member=self.carla, season=self.season)
         self.dario = Membership.objects.create(  # vota, poi lascia la lega
             user=get_user_model().objects.create_user('dario'), league=league,
         )
@@ -1061,8 +1069,8 @@ class VersusTests(AnalyticsBase):
         html = self.client.get(reverse('dashboard'), {'versus': self.bruno.pk}).content.decode()
         self.assertIn(f'<option value="{self.bruno.pk}" selected>bruno</option>', html)
         self.assertIn('<option value="">Nessuno</option>', html)
-        self.assertIn(f'style="--series:{colors["ada"]}">Tu (ada)</span>', html)
-        self.assertIn(f'style="--series:{colors["bruno"]}">bruno, sopra in trasparenza</span>', html)
+        self.assertIn('<span class="vs-key-item vs-me">Tu (ada)</span>', html)
+        self.assertIn('<span class="vs-key-item vs-other">bruno, sopra in trasparenza</span>', html)
         self.assertIn('<dt>bruno</dt><dd>1/1 · <b>100%</b> · 1/1 giocate</dd>', html)
         self.assertIn('<dt>bruno</dt><dd>Nessun dato · 0/1 giocate</dd>', html)
         self.assertIn('<dt>Tu</dt><dd>1/1 · <b>100%</b> · 1/1 giocate</dd>', html)
@@ -1159,7 +1167,7 @@ class VersusTests(AnalyticsBase):
         self.assertNotIn('<dt>Tu</dt>', html)
         self.assertNotIn('class="vs-me"', html)
         self.assertNotIn(' vs</span>', html)
-        self.assertIn('style="--series:', html)
+        self.assertIn('class="vs-other"', html)
         # Senza versus resta solo la nota.
         html = self.client.get(reverse('dashboard')).content.decode()
         self.assertIn('Nessun pronostico in questa stagione.', html)

@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from game.models import Season, Session, SessionEntry, VotingWindow, Weekend
+from game.services import enroll_managers
 
 
 class Command(BaseCommand):
@@ -20,6 +21,7 @@ class Command(BaseCommand):
         if season.archived or season.year is not None:
             raise CommandError('Stagione compile_test incompatibile.')
         Season.objects.select_for_update().get(pk=season.pk)
+        enroll_managers(season)
         created = 0
         for round_no in range(1, 6):
             weekend, new = Weekend.objects.get_or_create(
