@@ -12,8 +12,9 @@ from .models import (
     Driver, Membership, Pick, Prediction, ResultVersion, Revision, Season, Session, SessionEntry,
     SessionResult, SessionScore, VotingWindow, Weekend,
 )
+from .scoring import DEFAULT_RULES, RULES, score_session
 
-POINTS = {'pole': 5, 'P1': 2, 'P2': 3, 'P3': 4}
+POINTS = RULES[DEFAULT_RULES].points
 SLOTS = {'pole': ('pole',), 'race': ('P1', 'P2', 'P3')}
 
 
@@ -280,6 +281,7 @@ def undo_replacement(member, entry):
 
 
 def recalculate(weekend):
+    rule = RULES[weekend.season.scoring_rules]
     # Le sessioni annullate non danno punti; i piloti non partecipanti nemmeno.
     official = dict(SessionResult.objects.filter(
         version__session__weekend=weekend, version__official=True,
@@ -300,11 +302,10 @@ def recalculate(weekend):
         hits = {p.slot for p in revision.picks.all() if official.get(p.slot) == p.entry_id}
         if kind == 'pole' and 'pole' in hits:
             pole_hits.add(prediction.member_id)
-        perfect = kind == 'race' and len(hits) == 3
+        score = score_session(rule, hits, kind, pole_hit=prediction.member_id in pole_hits)
         scores.append(SessionScore(
-            prediction=prediction, base=sum(POINTS[slot] for slot in hits),
-            podium_bonus=6 if perfect else 0,
-            combined_bonus=5 if perfect and prediction.member_id in pole_hits else 0,
+            prediction=prediction, base=score.base,
+            podium_bonus=score.podium_bonus, combined_bonus=score.combined_bonus,
         ))
     SessionScore.objects.filter(prediction__session__weekend=weekend).delete()
     SessionScore.objects.bulk_create(scores)

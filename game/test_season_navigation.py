@@ -66,6 +66,28 @@ class SeasonNavigationTests(TestCase):
         self.client.force_login(self.historical.user)
         self.assertEqual(self.client.get(reverse('home')).status_code, 403)
 
+    def test_scoring_rules_default_navigation_and_reset(self):
+        archive = Season.objects.create(year=2025, archived=True, scoring_rules='2025')
+        self.client.force_login(self.player.user)
+        for url in ('standings', 'dashboard', 'my_drivers'):
+            with self.subTest(url=url):
+                default = self.client.get(reverse(url), {'stagione': archive.selector})
+                self.assertEqual(default.context['scoring_rule_code'], '2025')
+                self.assertContains(default, '<option value="2025" selected>2025 (predefinite)</option>')
+                alternate = self.client.get(reverse(url), {'stagione': archive.selector, 'regole': '2026'})
+                self.assertEqual(alternate.context['scoring_rule_code'], '2026')
+                self.assertContains(alternate, f'{reverse("standings")}?stagione=2025&amp;regole=2026')
+                self.assertContains(alternate, f'{reverse("dashboard")}?stagione=2025&amp;regole=2026')
+                self.assertContains(alternate, f'value="{reverse(url)}?stagione=2025&amp;regole=2026"')
+                self.assertEqual(self.client.get(reverse(url), {'stagione': 2025, 'regole': 'invalid'}).status_code, 404)
+                reset = self.client.get(reverse(url), {'stagione': self.current.selector})
+                self.assertEqual(reset.context['scoring_rule_code'], '2026')
+        home = self.client.get(reverse('home'))
+        self.assertNotContains(home, 'id="scoring-rule-select"')
+        absent = self.client.get(reverse('my_drivers'), {'stagione': '2025'})
+        self.assertContains(absent, 'Non hai partecipato a questa stagione.')
+        self.assertNotContains(absent, 'id="punti-persi"')
+
     def test_manager_without_public_votes_hidden_without_leaking_open_vote(self):
         services.vote(self.manager, self.race.window, {'P1': self.race.entries.get().pk, 'confirm': 'yes'})
         services.close_window(self.manager, self.pole.window)

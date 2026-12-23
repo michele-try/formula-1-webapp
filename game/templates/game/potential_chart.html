@@ -5,11 +5,11 @@
     {% for pilot in pilots %}
     <li class="potential-column" style="--height:{{ pilot.width|unlocalize }}%;--team:{{ pilot.color }}">
       {% if potential_voter_count %}
-        {% blocktranslate with code=pilot.code surname=pilot.surname potential=pilot.points mean=pilot.mean|floatformat:1 personal=pilot.personal asvar detail %}{{ code }} · {{ surname }} — Potenziale: {{ potential }} · Media gruppo: {{ mean }} · Tu: {{ personal }}{% endblocktranslate %}
+        {% blocktranslate with code=pilot.code surname=pilot.surname potential=pilot.points mean=pilot.mean|floatformat:1 personal=pilot.personal|default_if_none:'—' asvar detail %}{{ code }} · {{ surname }} — Potenziale: {{ potential }} · Media gruppo: {{ mean }} · Tu: {{ personal }}{% endblocktranslate %}
       {% else %}
-        {% blocktranslate with code=pilot.code surname=pilot.surname potential=pilot.points personal=pilot.personal asvar detail %}{{ code }} · {{ surname }} — Potenziale: {{ potential }} · Media gruppo: — · Tu: {{ personal }}{% endblocktranslate %}
+        {% blocktranslate with code=pilot.code surname=pilot.surname potential=pilot.points personal=pilot.personal|default_if_none:'—' asvar detail %}{{ code }} · {{ surname }} — Potenziale: {{ potential }} · Media gruppo: — · Tu: {{ personal }}{% endblocktranslate %}
       {% endif %}
-      <button type="button" class="potential-driver" aria-label="{{ detail }}" title="{{ detail }}" data-name="{{ pilot.code }} · {{ pilot.surname }}" data-potential="{{ pilot.points }}" data-mean="{% if potential_voter_count %}{{ pilot.mean|floatformat:1 }}{% else %}—{% endif %}" data-personal="{{ pilot.personal }}">
+      <button type="button" class="potential-driver" aria-label="{{ detail }}" title="{{ detail }}" data-name="{{ pilot.code }} · {{ pilot.surname }}" data-potential="{{ pilot.points }}" data-mean="{% if potential_voter_count %}{{ pilot.mean|floatformat:1 }}{% else %}—{% endif %}" data-personal="{{ pilot.personal|default_if_none:'—' }}">
         <span class="potential-track">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="200" aria-hidden="true">
             <g transform="translate(0 100) scale(1 -1)">
@@ -17,7 +17,7 @@
               {% if potential_voter_count %}
               <rect class="potential-mean" x="18" y="0" width="64" height="{{ pilot.mean_width|unlocalize }}" fill="{{ pilot.mean_color }}" />
               {% endif %}
-              {% if pilot.points %}
+              {% if pilot.points and season_participant %}
               <line x1="10" y1="{{ pilot.personal_width|unlocalize }}" x2="90" y2="{{ pilot.personal_width|unlocalize }}" stroke="white" stroke-width="4" vector-effect="non-scaling-stroke" />
               <line class="potential-personal" x1="10" y1="{{ pilot.personal_width|unlocalize }}" x2="90" y2="{{ pilot.personal_width|unlocalize }}" stroke="black" stroke-width="2" vector-effect="non-scaling-stroke" />
               {% endif %}

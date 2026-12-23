@@ -22,8 +22,8 @@
         {% with page=request.resolver_match.url_name %}
           <nav class="tabs" aria-label="{% translate 'Principale' %}">
             <a href="{% url 'home' %}{% if season %}?stagione={{ season.selector }}{% endif %}" {% if page == 'home' or page == 'weekend' %}aria-current="page"{% endif %}>{% translate 'Gran Premi' %}</a>
-            <a href="{% url 'standings' %}{% if season %}?stagione={{ season.selector }}{% endif %}" {% if page == 'standings' %}aria-current="page"{% endif %}>{% translate 'Classifica' %}</a>
-            <a href="{% url 'dashboard' %}{% if season %}?stagione={{ season.selector }}{% endif %}" {% if page == 'dashboard' or page == 'my_drivers' %}aria-current="page"{% endif %}>{% translate 'Statistiche' %}</a>
+            <a href="{% url 'standings' %}{% if season %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}{% endif %}" {% if page == 'standings' %}aria-current="page"{% endif %}>{% translate 'Classifica' %}</a>
+            <a href="{% url 'dashboard' %}{% if season %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}{% endif %}" {% if page == 'dashboard' or page == 'my_drivers' %}aria-current="page"{% endif %}>{% translate 'Statistiche' %}</a>
           </nav>
         {% endwith %}
         <form class="account" method="post" action="{% url 'logout' %}">
@@ -41,7 +41,7 @@
       {% endif %}
       <form class="language-switch" method="post" action="{% url 'set_language' %}" aria-label="{% translate 'Lingua' %}">
         {% csrf_token %}
-        <input type="hidden" name="next" value="{% if request.method == 'POST' and weekend %}{% url 'weekend' weekend.pk %}{% else %}{{ request.path }}{% if next %}?next={{ next|urlencode }}{% elif season and request.GET.stagione or versus %}?stagione={{ season.selector }}{% if versus %}&amp;versus={{ versus.pk }}{% endif %}{% endif %}{% endif %}">
+        <input type="hidden" name="next" value="{% if request.method == 'POST' and weekend %}{% url 'weekend' weekend.pk %}{% else %}{{ request.path }}{% if next %}?next={{ next|urlencode }}{% elif season and request.GET.stagione or versus or scoring_alternative %}?stagione={{ season.selector }}{% if versus %}&amp;versus={{ versus.pk }}{% endif %}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}{% endif %}{% endif %}">
         {% for code, label, flag in language_flags %}
           <button type="submit" name="language" value="{{ code }}" lang="{{ code }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="{% if lang == code %}true{% else %}false{% endif %}">
             {{ flag }}
@@ -51,7 +51,10 @@
     </div>
   </header>
   <main class="shell" id="contenuto">
-    {% if seasons|length > 1 and user.is_authenticated %}
+    {% if user.is_authenticated %}
+      {% if seasons|length > 1 or scoring_rule_options %}
+      <div class="season-filters">
+      {% if seasons|length > 1 %}
       {% with page=request.resolver_match.url_name %}
         <form class="season-switch" method="get" action="{% if page == 'weekend' or page == 'home' %}{% url 'home' %}{% else %}{{ request.path }}{% endif %}">
           <label for="season-select">{% translate 'Stagione' %}</label>
@@ -61,6 +64,22 @@
           <noscript><button type="submit">{% translate 'Vai' %}</button></noscript>
         </form>
       {% endwith %}
+      {% endif %}
+      {% if scoring_rule_options %}
+        <form class="season-switch" method="get" action="{{ request.path }}">
+          <input type="hidden" name="stagione" value="{{ season.selector }}">
+          {% if request.resolver_match.url_name == 'dashboard' %}
+            <input type="hidden" name="versus" value="{{ versus.pk|default:'' }}">
+          {% endif %}
+          <label for="scoring-rule-select">{% translate 'Regole' %}</label>
+          <select id="scoring-rule-select" name="regole">
+            {% for option in scoring_rule_options %}<option value="{{ option }}"{% if option == scoring_rule_code %} selected{% endif %}>{{ option }}{% if option == season.scoring_rules %} ({% translate 'predefinite' %}){% endif %}</option>{% endfor %}
+          </select>
+          <noscript><button type="submit">{% translate 'Vai' %}</button></noscript>
+        </form>
+      {% endif %}
+      </div>
+      {% endif %}
     {% endif %}
     {% for message in messages %}
       <p class="notice {{ message.tags }}" role="alert">{{ message }}</p>
@@ -68,9 +87,8 @@
     {% block content %}{% endblock %}
   </main>
   <script>
-    const seasonSelect = document.getElementById("season-select");
-    if (seasonSelect) {
-      seasonSelect.addEventListener("change", () => seasonSelect.form.requestSubmit());
+    for (const selector of document.querySelectorAll("#season-select, #scoring-rule-select")) {
+      selector.addEventListener("change", () => selector.form.requestSubmit());
     }
     const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {
       day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short"

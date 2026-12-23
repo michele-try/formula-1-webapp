@@ -28,11 +28,12 @@
       </tr>
     </tfoot>
   </table>
-  <p class="stats-note">{% translate 'Ogni posizione esatta vale al pilota scelto i suoi punti (pole 5, P1 2, P2 3, P3 4). Il bonus podio vale 2 punti per ciascuna posizione. Il bonus weekend vale 2 punti per la pole e 1 punto per ciascuna posizione del podio.' %}</p>
+  <p class="stats-note">{% blocktranslate with pole=scoring_rule.points.pole p1=scoring_rule.points.P1 p2=scoring_rule.points.P2 p3=scoring_rule.points.P3 %}Ogni posizione esatta vale al pilota scelto i suoi punti (pole {{ pole }}, P1 {{ p1 }}, P2 {{ p2 }}, P3 {{ p3 }}).{% endblocktranslate %} {% include 'game/scoring_bonus.html' %}</p>
   {% else %}
   <p class="stats-note">{% translate 'Nessuna scelta con esito ufficiale in questa stagione.' %}</p>
   {% endif %}
 </section>
+{% if season_participant %}
 <section class="card stats-table personal-lost" id="punti-persi" aria-labelledby="lost-heading">
   <h2 id="lost-heading">{% translate 'Punti e tick persi per pilota' %}</h2>
   <fieldset class="mode-switch">
@@ -81,5 +82,8 @@
     {% else %}<p class="stats-note">{% translate 'Nessun risultato ufficiale in questa stagione.' %}</p>{% endif %}
   </div>
 </section>
-<p><a class="text-link" href="{% url 'dashboard' %}?stagione={{ season.selector }}">{% translate 'Torna alle statistiche' %}</a></p>
+{% else %}
+<p class="stats-note">{% translate 'Non hai partecipato a questa stagione.' %}</p>
+{% endif %}
+<p><a class="text-link" href="{% url 'dashboard' %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}">{% translate 'Torna alle statistiche' %}</a></p>
 {% endblock %}

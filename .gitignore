@@ -1,5 +1,6 @@
 # Private season data and original spreadsheets
 /database_2026_test/
+/database_2025_test/
 
 /.venv/
 __pycache__/

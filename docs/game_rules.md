@@ -48,6 +48,15 @@ Una pole corretta vale **5 punti**. Sul podio ogni posizione esatta vale il prop
 
 **Confermato dal foglio 2026** — I 15 e i 25 sono totali inclusivi. Il podio esatto vale 9 punti base più 6 di bonus. Se anche la pole è esatta si aggiungono 5 di bonus combinato. Per mantenere la granularità per sessione proponiamo di contabilizzare i due bonus sulla gara, con un massimo di 5 in qualifica e 20 in gara. Con la pole esatta e un podio parzialmente indovinato si sommano i punti delle singole posizioni ai 5 della pole.
 
+### Regolamenti per stagione
+
+| Regolamento | Pole | P1 | P2 | P3 | Bonus podio | Bonus weekend | Massimo weekend |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2025 | 5 | 4 | 2 | 1 | 3 | 5 | 20 |
+| 2026 | 5 | 2 | 3 | 4 | 6 | 5 | 25 |
+
+Il regolamento originale di ciascuna stagione determina i punteggi ufficiali. Il 2027 usa per ora il regolamento 2026. Nelle pagine Classifica, Statistiche e I miei piloti il selettore Regole permette di calcolare le stesse scelte e risultati pubblici con ciascun regolamento. Cambiando stagione si torna al suo regolamento predefinito. Il confronto non modifica i punti ufficiali. Per il 2025 il bonus podio si attribuisce con un punto per posizione; il bonus weekend conserva la suddivisione 2+1+1+1.
+
 ### Compatibilità con il 2026
 
 Per i GP ordinari prevedere invii indipendenti. Conservare i dati storici originali separatamente e segnalare i duplicati per verifica. Una scelta mancante riduce la partecipazione e rimane fuori dal denominatore della precisione per quella posizione. Per un podio con una o due posizioni compilate mostrare un avviso e consentire il salvataggio dopo conferma esplicita. Rifiutare sempre i piloti duplicati nel podio, anche sul server.

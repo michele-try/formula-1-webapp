@@ -1071,7 +1071,8 @@ class VersusTests(AnalyticsBase):
         # Default: nessun confronto, vista invariata.
         html = self.client.get(reverse('dashboard')).content.decode()
         self.assertIn('<option value="">Nessuno</option>', html)
-        self.assertNotIn(' selected>', html)
+        versus_selector = html.split('<select id="versus-select"', 1)[1].split('</select>', 1)[0]
+        self.assertNotIn(' selected>', versus_selector)
         self.assertNotIn('vs-other', html)
         self.assertIn('1/1 occasioni giocate', html)
 

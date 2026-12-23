@@ -47,6 +47,7 @@ class MergeHistoryTests(TransactionTestCase):
             connection.connection.backup(source)
             # Simula lo schema della copia storica prima della migrazione 0005.
             source.execute('ALTER TABLE game_membership DROP COLUMN historical_only')
+            source.execute('ALTER TABLE game_season DROP COLUMN scoring_rules')
             source.commit()
         call_command('flush', interactive=False, verbosity=0)
         dest = m.League.objects.create(name='Partita')

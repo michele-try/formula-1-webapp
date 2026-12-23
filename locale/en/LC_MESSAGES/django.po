@@ -55,6 +55,15 @@ msgstr "Language"
 msgid "Stagione"
 msgstr "Season"
 
+msgid "Regole"
+msgstr "Rules"
+
+msgid "predefinite"
+msgstr "default"
+
+msgid "Non hai partecipato a questa stagione."
+msgstr "You did not participate in this season."
+
 msgid "Vai"
 msgstr "Go"
 
@@ -1077,3 +1086,27 @@ msgstr "Bars are proportional to the highest observed value in each view."
 
 msgid "invii chiusi"
 msgstr "closed submissions"
+
+#, python-format
+msgid "Somma dei punti base che avresti ottenuto indovinando sempre i risultati di ogni pilota: %(pole)s per la pole, %(p1)s per P1, %(p2)s per P2 e %(p3)s per P3. Sono esclusi i bonus."
+msgstr "Total base points you would have earned by always predicting each driver's results correctly: %(pole)s for pole, %(p1)s for P1, %(p2)s for P2 and %(p3)s for P3. Bonuses are excluded."
+
+#, python-format
+msgid "Ogni posizione esatta vale al pilota scelto i suoi punti (pole %(pole)s, P1 %(p1)s, P2 %(p2)s, P3 %(p3)s)."
+msgstr "Each correct pick earns the driver its points (pole %(pole)s, P1 %(p1)s, P2 %(p2)s, P3 %(p3)s)."
+
+#, python-format
+msgid "Il bonus podio vale %(podium)s punto per ciascuna posizione."
+msgid_plural "Il bonus podio vale %(podium)s punti per ciascuna posizione."
+msgstr[0] "The podium bonus gives %(podium)s point per position."
+msgstr[1] "The podium bonus gives %(podium)s points per position."
+
+#, python-format
+msgid "Il bonus weekend vale %(pole)s per la pole e %(race)s per ciascuna posizione del podio."
+msgstr "The weekend bonus gives %(pole)s for pole and %(race)s for each podium position."
+
+msgid "La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota."
+msgstr "The average includes every player with at least one closed prediction in the season, including those who earned no points or ticks with that driver."
+
+msgid "La linea nera indica il tuo risultato personale."
+msgstr "The black line shows your personal result."

@@ -116,10 +116,12 @@ def merge(source, mapping, create_accounts=False, dry_run=False, enable_historic
     leagues = list(m.League.objects.select_for_update())
     if len(leagues) != 1:
         raise CommandError('Il database di destinazione deve avere un solo gruppo.')
-    source_seasons = list(rows(source, m.Season))
-    if len(source_seasons) != 1 or source_seasons[0]['year'] != 2026:
+    # Serve solo l'anno: le copie 2026 precedenti alla migrazione dei
+    # regolamenti non contengono ancora la nuova colonna scoring_rules.
+    source_seasons = list(source.execute('SELECT year FROM game_season'))
+    if source_seasons != [(2026,)]:
         raise CommandError('La sorgente deve contenere soltanto la stagione 2026.')
-    season = m.Season.objects.create(year=2026, archived=True)
+    season = m.Season.objects.create(year=2026, archived=True, scoring_rules='2026')
     member_map = members(source, leagues[0], mapping, create_accounts, enable_historical)
     driver_map = {}
     for row in rows(source, m.Driver):

@@ -22,6 +22,44 @@ def contrast(first, second):
 
 
 class SeasonBrowserTest(StaticLiveServerTestCase):
+    def test_scoring_rules_navigation_on_mobile_and_desktop(self):
+        call_command('demo')
+        Season.objects.create(year=2025, archived=True, scoring_rules='2025')
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for width in (375, 1340):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': 850})
+                    page.goto(self.live_server_url + reverse('login'))
+                    page.fill('#id_username', 'ada')
+                    page.fill('#id_password', 'monza25')
+                    page.locator('.login-form button[type=submit]').click()
+                    page.get_by_role('link', name='Statistiche').click()
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2026')
+                    with page.expect_navigation():
+                        page.locator('#scoring-rule-select').select_option('2025')
+                    self.assertIn('regole=2025', page.url)
+                    self.assertEqual(page.locator('#season-select').input_value(), '2027')
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    page.get_by_role('link', name='Classifica').click()
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
+                    page.locator('.language-switch button[value=en]').click()
+                    self.assertEqual(page.locator('html').get_attribute('lang'), 'en')
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
+                    self.assertEqual(page.locator('#scoring-rule-select option:checked').inner_text(), '2025')
+                    page.get_by_role('link', name='Statistics').click()
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
+                    with page.expect_navigation():
+                        page.locator('#season-select').select_option('2025')
+                    self.assertEqual(page.locator('#scoring-rule-select option:checked').inner_text(), '2025 (default)')
+                    self.assertNotIn('regole=', page.url)
+                    with page.expect_navigation():
+                        page.locator('#season-select').select_option('2027')
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2026')
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    page.close()
+            browser.close()
+
     def settle(self, page):
         """Attende due fotogrammi: gli eventi scroll arrivano in modo asincrono."""
         page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')

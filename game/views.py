@@ -432,11 +432,25 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
 
 def render_report(request, member, season, template):
     from .analytics import report
+    from .scoring import RULES
 
     seasons = list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk'))
+    scoring_code = request.GET.get('regole', season.scoring_rules)
+    if scoring_code not in RULES:
+        raise Http404
+    scoring_rule = RULES[scoring_code]
     context = {'member': member, 'season': season, 'seasons': seasons}
     # ?versus=<pk>: confronto di precisione, validato in analytics.report.
-    context.update(report(member, season, versus=request.GET.get('versus')))
+    context.update(report(
+        member, season, versus=request.GET.get('versus'), scoring_rules=scoring_code,
+    ))
+    context.update({
+        'scoring_rule': scoring_rule,
+        'scoring_rule_code': scoring_code,
+        'scoring_rule_options': sorted(RULES),
+        'scoring_alternative': scoring_code != season.scoring_rules,
+        'podium_share': scoring_rule.podium_bonus // 3,
+    })
     return render(request, template, context)
 
 

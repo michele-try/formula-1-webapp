@@ -65,6 +65,7 @@
     {% if versus_options %}
     <form class="versus-form" method="get" action="{% url 'dashboard' %}#precisione" data-versus>
       <input type="hidden" name="stagione" value="{{ season.selector }}">
+      {% if scoring_alternative %}<input type="hidden" name="regole" value="{{ scoring_rule_code }}">{% endif %}
       <label for="versus-select">{% translate 'Confronta con' %}</label>
       <select id="versus-select" name="versus">
         <option value="">{% translate 'Nessuno' %}</option>
@@ -79,7 +80,9 @@
       <span class="vs-key-item vs-other" style="--series:{{ versus.color }}">{{ versus.name }}{% if voted %}{% translate ', sopra in trasparenza' %}{% endif %}</span>
     </p>
     {% endif %}
-    {% if not voted %}
+    {% if not season_participant %}
+    <p class="stats-note"><strong>{% translate 'Non hai partecipato a questa stagione.' %}</strong></p>
+    {% elif not voted %}
     <p class="stats-note"><strong>{% translate 'Nessun pronostico in questa stagione.' %}</strong> {% translate 'Precisione e partecipazione appariranno dal primo voto chiuso.' %}</p>
     {% endif %}
     {% if voted or versus %}
@@ -108,12 +111,12 @@
     {% if versus_drivers %}
     <div class="stats-table">
       <table aria-label="{% translate 'Confronto delle scelte pubbliche per pilota' %}">
-        <thead><tr><th>{% translate 'Pilota' %}</th><th>{% translate 'Tu' %}</th><th>{{ versus.name }}</th></tr></thead>
+        <thead><tr><th>{% translate 'Pilota' %}</th>{% if season_participant %}<th>{% translate 'Tu' %}</th>{% endif %}<th>{{ versus.name }}</th></tr></thead>
         <tbody>
           {% for pilot in versus_drivers %}
           <tr>
             <th scope="row"><span class="pilot"><span class="swatch" style="--team:{{ pilot.color }}" aria-hidden="true"></span>{{ pilot.surname }} <span class="pilot-code">{{ pilot.code }}</span></span></th>
-            <td>{{ pilot.own }}</td><td>{{ pilot.other }}</td>
+            {% if season_participant %}<td>{{ pilot.own }}</td>{% endif %}<td>{{ pilot.other }}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -196,7 +199,7 @@
     <details class="stat-guide">
       <summary>{% translate 'Come leggere' %}</summary>
       <div class="stat-guide-body">
-        <p>{% translate 'Il bonus podio vale 2 punti per ciascuna posizione. Il bonus weekend vale 2 punti per la pole e 1 punto per ciascuna posizione del podio.' %}</p>
+        <p>{% include 'game/scoring_bonus.html' %}</p>
         <p>{% translate 'Punti divisi per le scelte. Ordine: media, poi più scelte, poi cognome. Con poche scelte la media cambia molto: guarda anche il numero di scelte.' %}</p>
         <p>{% translate 'Un tick per ogni scelta esatta e un solo tick aggiuntivo se contribuisce ad almeno un bonus. Hit rate = tick / scelte valutate × 100. Il valore può arrivare al 200%.' %}</p>
         <p>{% translate 'Le barre sono proporzionali al valore più alto osservato nella rispettiva vista.' %}</p>
@@ -247,9 +250,9 @@
     <details class="stat-guide">
       <summary>{% translate 'Come leggere' %}</summary>
       <div class="stat-guide-body">
-        <p class="potential-points">{% translate 'Somma dei punti base che avresti ottenuto indovinando sempre i risultati di ogni pilota: 5 per la pole, 2 per P1, 3 per P2 e 4 per P3. Sono esclusi i bonus.' %}</p>
+        <p class="potential-points">{% blocktranslate with pole=scoring_rule.points.pole p1=scoring_rule.points.P1 p2=scoring_rule.points.P2 p3=scoring_rule.points.P3 %}Somma dei punti base che avresti ottenuto indovinando sempre i risultati di ogni pilota: {{ pole }} per la pole, {{ p1 }} per P1, {{ p2 }} per P2 e {{ p3 }} per P3. Sono esclusi i bonus.{% endblocktranslate %}</p>
         <p class="potential-ticks">{% translate 'Ogni posizione ufficiale vale un tick potenziale, più al massimo un tick bonus se è possibile ottenerlo.' %}</p>
-        <p>{% translate 'La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota. La linea nera indica il tuo risultato personale.' %}</p>
+        <p>{% translate 'La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota.' %} {% if season_participant %}{% translate 'La linea nera indica il tuo risultato personale.' %}{% endif %}</p>
       </div>
     </details>
     {% if potential_points_chart %}
@@ -261,7 +264,7 @@
     <ul class="potential-legend">
       <li><span class="potential-key-team" aria-hidden="true"></span>{% translate 'Potenziale (colore squadra)' %}</li>
       <li><span class="potential-key-mean" aria-hidden="true"></span>{% translate 'Media gruppo' %}{% if not potential_voter_count %} —{% endif %}</li>
-      <li><span class="potential-key-personal" aria-hidden="true"></span>{% translate 'Tu' %}</li>
+      {% if season_participant %}<li><span class="potential-key-personal" aria-hidden="true"></span>{% translate 'Tu' %}</li>{% endif %}
     </ul>
     <div class="potential-points" data-potential-panel>
       {% include 'game/potential_chart.html' with pilots=potential_points_chart %}
@@ -334,7 +337,7 @@
       </table>
     </div>
     {% else %}<p class="stats-note">{% translate 'Nessuna coppia valutata.' %}</p>{% endif %}
-    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived %}?stagione={{ season.selector }}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
+    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived or scoring_alternative %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}?v=plot-tip-v6" defer></script>

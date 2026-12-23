@@ -171,3 +171,7 @@ Il blocco personale limita le modifiche del solo autore. La finestra comune cont
 - **Parità.** Propongo la stessa posizione in classifica a pari punti fino a una regola di spareggio esplicita.
 
 
+
+## Regolamenti stagionali (23 dicembre 2026)
+
+`Season.scoring_rules` identifica il regolamento ufficiale della stagione. La migrazione 0008 conserva il regolamento 2026 preesistente; lo storico importato del 2025 usa esplicitamente il proprio codice. I regolamenti sono definiti in `game/scoring.py`, condivisi dal servizio di ricalcolo e dai report. Le simulazioni dei report sono calcoli in lettura sugli stessi risultati e pronostici pubblici: `SessionScore` resta quello ufficiale. Per lo storico 2025 le finestre e gli invii non hanno orari noti, la stagione è archiviata e gli account sono riutilizzati identificando i partecipanti dalle righe storiche.

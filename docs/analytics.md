@@ -60,3 +60,7 @@ Il foglio 2026 non contiene orari di invio. Escludere gli istanti sconosciuti e 
 - Nell’esempio, una rettifica che scambia P2 e P3 lascia ad Anna 7 punti, tutti di NOR. Ripetere il calcolo non modifica i totali né duplica le scelte.
 - Modificare un podio da 20 a 5 minuti prima della chiusura produce un solo invio nella prima fascia. Le percentuali di ciascun giocatore con invii sommano al 100% prima degli arrotondamenti.
 - Prima della chiusura aggiungere un voto non cambia i grafici degli amici. Un utente esterno non può consultarli neanche tramite URL diretto.
+
+## Confronto tra regolamenti stagionali
+
+Il selettore Regole applica il regolamento prescelto a tutte le metriche basate sui punti, comprese classifica, cumulata, punti per pilota, medie, Migliori amici e punti potenziali e persi. Il conteggio di scelte, centri, tick e anticipi conserva il significato già approvato. Le stagioni archiviate includono soltanto i giocatori con pronostici storici; un iscritto che non vi ha giocato può consultare le statistiche del gruppo, senza valore personale, occasioni o perdite attribuite.

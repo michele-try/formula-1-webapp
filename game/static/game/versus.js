@@ -37,6 +37,8 @@
       enhance(fresh);
       history.replaceState(null, "", url.pathname + url.search + "#precisione");
       document.querySelector(".language-switch [name=next]").value = location.pathname + location.search + location.hash;
+      const ruleVersus = document.querySelector("#scoring-rule-select").form.querySelector("[name=versus]");
+      if (ruleVersus) ruleVersus.value = url.searchParams.get("versus") || "";
       const again = fresh.querySelector("#versus-select");
       if (again) again.focus();
     } catch (error) {

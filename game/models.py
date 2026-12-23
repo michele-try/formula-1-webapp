@@ -3,6 +3,8 @@ from django.core.validators import RegexValidator
 from django.db import models as m
 from django.utils.translation import gettext_lazy
 
+from .scoring import DEFAULT_RULES, RULES
+
 # Particelle che fanno parte del cognome ("de Vries", "van der Garde", "di Grassi").
 SURNAME_PARTICLES = frozenset({
     'de', 'del', 'della', 'der', 'den', 'di', 'da', 'dos', 'das', 'du',
@@ -28,6 +30,9 @@ class Season(m.Model):
     # Identificatore delle stagioni di prova indipendenti dall’anno.
     key = m.SlugField(max_length=60, unique=True, null=True, blank=True)
     archived = m.BooleanField(default=False)
+    scoring_rules = m.CharField(
+        max_length=4, choices=[(code, code) for code in RULES], default=DEFAULT_RULES,
+    )
 
     @property
     def selector(self):

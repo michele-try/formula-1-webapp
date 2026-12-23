@@ -1,5 +1,9 @@
 # Stato corrente
 
+## 23 dicembre 2026 · Storico 2025 e regolamenti per stagione
+
+Storico 2025 unito al gruppo (24 GP, sei giocatori, 285 pronostici, 570 scelte, 144 confronti punti OK). Backup privato, righe esistenti preservate e integrità verificata. Selettori delle regole in Classifica, Statistiche e I miei piloti, calcoli alternativi in lettura e non partecipanti esclusi. Backend, Data Science, Frontend e QA reali. Django check, nessuna migrazione mancante e suite di 277 test isolati OK. [Rapporto di stato](docs/status_report.md).
+
 ## 22 dicembre 2026 · Gestione utenti da riga di comando
 
 `scripts/run_read_database.py` con i comandi `read_database`, `list_users` e `recover_user_password` (`--reset` per una nuova password). Test del QA reale su database sintetici; reset mai eseguito sul gruppo. [Rapporto di stato](docs/status_report.md).

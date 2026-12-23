@@ -11,7 +11,8 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from .models import DEFAULT_TEAM_COLOR, Membership, Pick, Revision, Session, SessionEntry, SessionResult
-from .services import POINTS, SLOTS, counted_revisions
+from .scoring import RULES, score_session
+from .services import SLOTS, counted_revisions
 
 # Palette categorica dei giocatori, nell'ordine di assegnazione. Scelta per
 # restare distinguibile su sfondo chiaro (contrasto con il bianco da 3,5:1 a
@@ -112,6 +113,8 @@ def _hit_order(row):
 
 def _lost_rows(pilots, potential, earned, member_pk):
     """Totali stagionali completi e righe con sole perdite positive."""
+    if member_pk is None:
+        return [], dict(potential=0, base=0, lost=0)
     rows = []
     for code, pilot in pilots.items():
         available = potential[code]
@@ -166,7 +169,7 @@ def _potential_chart(pilots, potential, earned, voters, member_pk):
     rows = []
     for code, pilot in pilots.items():
         value = potential[code]
-        personal = earned[member_pk, code]
+        personal = earned[member_pk, code] if member_pk is not None else None
         # La media include anche chi non ha guadagnato punti con questo pilota,
         # purché abbia almeno un pronostico chiuso nella stagione.
         mean = sum(earned[pk, code] for pk in voters) / len(voters) if voters else None
@@ -174,12 +177,12 @@ def _potential_chart(pilots, potential, earned, voters, member_pk):
             pilot, points=value, width=100 * value / scale,
             mean_color=_mean_color(pilot['color']),
             mean=mean, mean_width=100 * mean / scale if mean is not None else None,
-            personal=personal, personal_width=100 * personal / scale,
+            personal=personal, personal_width=100 * personal / scale if personal is not None else None,
         ))
     return sorted(rows, key=lambda p: (-p['points'], p['surname'].casefold(), p['code']))
 
 
-def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk):
+def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk, rule):
     """Punti e tick disponibili dai risultati ufficiali, anche senza pronostici."""
     entries = SessionEntry.objects.filter(session__weekend__season=season).select_related(
         'driver', 'team',
@@ -201,7 +204,7 @@ def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk
         for session in sessions.values():
             for slot, entry_id in results.get(session.pk, {}).items():
                 code = codes[entry_id]
-                potential[code] += POINTS[slot]
+                potential[code] += rule.points[slot]
                 potential_ticks[code] += 1 + complete_podium
 
     rows = [dict(pilot, points=potential[code]) for code, pilot in pilots.items()]
@@ -338,7 +341,7 @@ def _plots(players, rounds, submissions, voters):
 def _accuracy():
     return {
         slot: dict(label='Pole Q3' if slot == 'pole' else slot, hits=0, played=0, chances=0)
-        for slot in POINTS
+        for slot in (*SLOTS['pole'], *SLOTS['race'])
     }
 
 
@@ -366,7 +369,11 @@ def _versus_drivers(member_pk, rival_pk, choices, pilots):
     )
 
 
-def report(member, season, versus=None):
+def report(member, season, versus=None, scoring_rules=None):
+    # Il confronto dei regolamenti usa gli stessi pronostici e risultati pubblici,
+    # senza modificare i punti ufficiali memorizzati per la stagione.
+    rule_code = scoring_rules if scoring_rules in RULES else season.scoring_rules
+    rule = RULES[rule_code]
     # Tutti gli iscritti della lega, anche inattivi o mai votanti, in ordine di
     # iscrizione (pk): la posizione in questo elenco fissa il colore del giocatore,
     # così chi inizia a votare più tardi non fa slittare i colori degli altri.
@@ -390,6 +397,7 @@ def report(member, season, versus=None):
         pk: dict(name=name, me=pk == member.pk, total=0, pole=0, race=0, bonus=0, cumulative=[])
         for pk, name in members
     }
+    season_participant = member.pk in players
     if not season.archived and member.pk not in players:
         raise PermissionDenied
     now = timezone.now()
@@ -418,7 +426,7 @@ def report(member, season, versus=None):
     votes = {}
     revisions = counted_revisions().filter(
         prediction__member_id__in=players, prediction__session_id__in=closed,
-    ).select_related('prediction__sessionscore').prefetch_related(
+    ).select_related('prediction').prefetch_related(
         Prefetch('picks', queryset=Pick.objects.select_related('entry__driver', 'entry__team')),
     )
     for revision in revisions:
@@ -478,7 +486,10 @@ def report(member, season, versus=None):
                 if not revision:
                     row[kind] = gettext('Assente')
                     continue
-                score = revision.prediction.sessionscore
+                picks = list(revision.picks.all())
+                outcomes = {pick.pk: _outcome(pick, results[sid]) for pick in picks}
+                hits = {pick.slot for pick in picks if outcomes[pick.pk]}
+                score = score_session(rule, hits, kind, pole_hit=poleman is not None)
                 # Pole e Gara mostrano i punti base; i bonus (podio e weekend
                 # perfetto, registrati sulla gara) hanno una colonna propria.
                 extra = score.podium_bonus + score.combined_bonus
@@ -487,17 +498,17 @@ def report(member, season, versus=None):
                 row['total'] += score.points
                 player[kind] += score.base
                 player['bonus'] += extra
-                for pick in revision.picks.all():
+                for pick in picks:
                     key = pk, pick.entry.driver.code
                     # In ordine di round: vale il colore della squadra più recente.
                     pilots[key[1]] = _pilot(pick.entry)
                     choices[key] += 1
-                    hit = _outcome(pick, results[sid])
+                    hit = outcomes[pick.pk]
                     if hit is not None:
                         stats[pick.slot]['played'] += 1
                         stats[pick.slot]['hits'] += int(hit)
                     if hit:
-                        base[key] += POINTS[pick.slot]
+                        base[key] += rule.points[pick.slot]
                         ticks[key] += 1
                         if kind == 'pole':
                             poleman = key
@@ -505,10 +516,10 @@ def report(member, season, versus=None):
                             bonuses[key] += score.podium_bonus // 3
                             ticks[key] += bool(score.podium_bonus or score.combined_bonus)
                             if score.combined_bonus:
-                                bonuses[key] += 1
+                                bonuses[key] += rule.combined_race_bonus
                 # I cinque punti del weekend perfetto: due alla pole, uno per posizione del podio.
                 if score.combined_bonus and poleman:
-                    bonuses[poleman] += 2
+                    bonuses[poleman] += rule.combined_pole_bonus
                     ticks[poleman] += 1
             player['total'] += row['total']
             if scored:
@@ -546,13 +557,16 @@ def report(member, season, versus=None):
         mine = [dict(stat, other=other) for stat, other in zip(mine, rival['accuracy'])]
         versus_drivers = _versus_drivers(member.pk, rival['pk'], choices, pilots)
     return {
+        'scoring_rule': rule, 'scoring_rule_code': rule_code,
+        'season_participant': season_participant,
         'ranking': ranking, 'breakdown': breakdown, 'accuracy': mine,
         'versus_options': rivals, 'versus': rival, 'versus_drivers': versus_drivers,
         'my_color': players.get(member.pk, {}).get('color', COLORS[0]),
         'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
         'cancelled_count': len(cancelled),
         **_drivers(players, choices, base, bonuses, pilots, ticks),
-        **_potential_drivers(season, schedule, results, base, ticks, voters, member.pk),
+        **_potential_drivers(season, schedule, results, base, ticks, voters,
+                             member.pk if season_participant else None, rule),
         'voted': member.pk in voters,
         **_plots(players, rounds, submissions, voters),
     }
