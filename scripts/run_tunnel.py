@@ -11,7 +11,14 @@ porta, stampa l'indirizzo https://….trycloudflare.com da mandare agli amici e
 resta attivo finché non si preme Ctrl+C (o arriva SIGTERM): allora ferma
 tunnel e server. Se il link non diventa raggiungibile entro il tempo di prova,
 chiude il tunnel e ne apre uno nuovo, al massimo tre in tutto; un link già
-verificato non viene mai sostituito. Non stampa password e rifiuta i database demo.
+verificato non viene mai sostituito.
+
+Con un dominio proprio l'indirizzo è fisso. Si collega una volta sola con
+
+    poetry run python scripts/run_tunnel.py --configura-dominio esempio.com
+
+e da allora il comando normale usa quel dominio (``--rapido`` per il tunnel
+temporaneo). Le credenziali restano in ``.local/``, fuori da Git. Non stampa password e rifiuta i database demo.
 """
 
 import argparse
@@ -38,6 +45,10 @@ from urllib.parse import urlencode
 PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = PROJECT / 'gruppo.sqlite3'
 BUNDLED_CLOUDFLARED = PROJECT / '.local' / 'cloudflared-phone'
+DOMAIN_FILE = PROJECT / '.local' / 'dominio.json'
+DOMAIN_CREDENTIALS = PROJECT / '.local' / 'dominio-credenziali.json'
+DOMAIN_TUNNEL = 'f1-tra-amici'
+HOSTNAME = re.compile(r'(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
 SETTINGS = 'config.settings_tunnel'
 URL_PATTERN = re.compile(r'https://([a-z0-9-]+\.trycloudflare\.com)\b')
 PROBE_INTERVAL = 15
@@ -103,17 +114,68 @@ def tunnel_host(log_text):
     return None
 
 
-def wait_for_tunnel(tunnel, log_path, pidfile, timeout):
+def saved_domain():
+    """Dominio collegato con --configura-dominio, o None."""
+    if not (DOMAIN_FILE.is_file() and DOMAIN_CREDENTIALS.is_file()):
+        return None
+    return json.loads(DOMAIN_FILE.read_text())['host']
+
+
+def configure_domain(cloudflared, host):
+    """Collega una volta sola il dominio a un tunnel con nome. Ripetibile."""
+    host = host.strip().lower().rstrip('.')
+    if not HOSTNAME.fullmatch(host):
+        return fail('Indica solo il dominio, ad esempio esempio.com (senza https://).')
+    DOMAIN_FILE.parent.mkdir(exist_ok=True)
+    steps = []
+    if not (Path.home() / '.cloudflared' / 'cert.pem').is_file():
+        steps.append(('Apri il link qui sotto, accedi a Cloudflare e autorizza il dominio.',
+                      ['tunnel', 'login']))
+    if not DOMAIN_CREDENTIALS.is_file():
+        steps.append(('Creo il tunnel.', ['tunnel', 'create', '--credentials-file',
+                                          str(DOMAIN_CREDENTIALS), DOMAIN_TUNNEL]))
+    for message, command in steps:
+        print(f'\n{message}', flush=True)
+        if subprocess.run([cloudflared, *command]).returncode:
+            return fail('Configurazione interrotta: vedi il messaggio qui sopra.')
+    print(f'\nCollego {host} al tunnel.', flush=True)
+    tunnel_id = json.loads(DOMAIN_CREDENTIALS.read_text())['TunnelID']
+    # Senza --overwrite-dns: un sito già presente sul dominio non viene toccato.
+    if subprocess.run([cloudflared, 'tunnel', 'route', 'dns', tunnel_id, host]).returncode:
+        return fail('Dominio non collegato: vedi il messaggio qui sopra.')
+    DOMAIN_FILE.write_text(json.dumps({'host': host}))
+    print(f'\nFatto. Avvia il sito con: poetry run python scripts/run_tunnel.py\n'
+          f'Indirizzo fisso: https://{host}/', flush=True)
+    return 0
+
+
+def tunnel_command(args, cloudflared, workdir, pidfile, port):
+    origin = f'http://127.0.0.1:{port}'
+    common = [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
+              '--pidfile', str(pidfile)]
+    if not args.host:
+        return [*common, '--url', origin]
+    # JSON è YAML valido. Solo il dominio configurato raggiunge Django.
+    config = workdir / 'cloudflared.yml'
+    config.write_text(json.dumps({
+        'tunnel': json.loads(DOMAIN_CREDENTIALS.read_text())['TunnelID'],
+        'credentials-file': str(DOMAIN_CREDENTIALS),
+        'ingress': [{'hostname': args.host, 'service': origin}, {'service': 'http_status:404'}],
+    }))
+    return [*common, '--config', str(config), 'run']
+
+
+def wait_for_tunnel(tunnel, log_path, pidfile, timeout, fixed_host=None):
     """L'URL può comparire prima che Cloudflare registri la connessione."""
     deadline = time.monotonic() + timeout
     while True:
         log = log_path.read_text(errors='replace')
-        if re.search(r'Too Many Requests|(?:HTTP[\d/.]*|status(?: code)?)\D{0,6}429\b', log, re.I):
+        if not fixed_host and re.search(r'Too Many Requests|(?:HTTP[\d/.]*|status(?: code)?)\D{0,6}429\b', log, re.I):
             raise RateLimited('Cloudflare ha limitato le richieste (HTTP 429). '
                               'Attendi prima di riaprire il tunnel.')
         if tunnel.poll() is not None:
             raise TunnelFailed(f'cloudflared si è fermato prima della connessione.\n{log[-1500:]}')
-        host = tunnel_host(log)
+        host = fixed_host or tunnel_host(log)
         # cloudflared crea --pidfile dopo la prima connessione riuscita.
         if host and (pidfile.exists() or 'Registered tunnel connection' in log):
             return host
@@ -268,7 +330,7 @@ def probe_tunnel(host):
     return None
 
 
-def print_tunnel_status(host, status, verified=False):
+def print_tunnel_status(host, status, verified=False, fixed=False):
     if status == 'local':
         print(f'\nLink di invito per gli amici iscritti: https://{host}/', flush=True)
         print('Pagina di accesso verificata via HTTPS con il DNS locale.', flush=True)
@@ -280,6 +342,9 @@ def print_tunnel_status(host, status, verified=False):
     elif verified:
         print('\nIl link non risponde più via HTTPS. Il tunnel resta acceso con lo stesso '
               f'indirizzo e il controllo continua: https://{host}/', flush=True)
+    elif fixed:
+        print(f'\nhttps://{host}/ non è ancora raggiungibile: continuo a provare. '
+              'La prima volta DNS e certificato possono richiedere un po’ di tempo.', flush=True)
     else:
         print('\nIl link non è ancora raggiungibile via HTTPS: continuo a provare. '
               'Non condividerlo ancora, potrebbe essere sostituito.', flush=True)
@@ -321,7 +386,14 @@ def parse_args(argv=None):
         '--prova-link', type=int, default=LINK_TRIAL, metavar='SECONDI',
         help='Secondi concessi al link per diventare raggiungibile prima di aprire un '
              'tunnel nuovo (predefinito: %(default)s).')
+    parser.add_argument(
+        '--configura-dominio', metavar='DOMINIO',
+        help='Collega una volta sola un dominio gestito da Cloudflare ed esce.')
+    parser.add_argument(
+        '--rapido', action='store_true',
+        help='Usa un indirizzo temporaneo anche se è stato configurato un dominio.')
     args = parser.parse_args(argv)
+    args.host = None
     if args.prova_link < 10:
         parser.error('--prova-link deve essere almeno 10')
     return args
@@ -493,11 +565,10 @@ def serve_tunnel(args, db, cloudflared, children):
         # Sessione separata: Ctrl+C arriva solo a questo script, che ferma
         # i figli nell'ordine giusto (prima il tunnel, poi il server).
         tunnel = start_child(
-            children, [cloudflared, 'tunnel', '--no-autoupdate', '--protocol', args.protocollo,
-             '--pidfile', str(pidfile), '--url', f'http://127.0.0.1:{port}'],
+            children, tunnel_command(args, cloudflared, workdir, pidfile, port),
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
         )
-        host = wait_for_tunnel(tunnel, log_path, pidfile, args.attesa)
+        host = wait_for_tunnel(tunnel, log_path, pidfile, args.attesa, args.host)
 
         server = start_child(
             children, server_command(listener.fileno(), args.workers), pass_fds=(listener.fileno(),),
@@ -510,12 +581,14 @@ def serve_tunnel(args, db, cloudflared, children):
         print(f'\nVerifico il link HTTPS: https://{host}/', flush=True)
         print('Comunica le credenziali a ciascun amico in privato, separatamente.', flush=True)
         print(f'Database del gruppo: {db}', flush=True)
-        print("L'indirizzo cambia a ogni nuovo tunnel. Ctrl+C per fermare tunnel e server.\n",
-              flush=True)
+        print(("L'indirizzo è sempre lo stesso." if args.host else
+               "L'indirizzo cambia a ogni nuovo tunnel.")
+              + ' Ctrl+C per fermare tunnel e server.\n', flush=True)
         last_status = object()
         verified = False
         next_probe = time.monotonic()
-        trial_end = next_probe + args.prova_link
+        # Un dominio fisso non si sostituisce: si continua a provare.
+        trial_end = float('inf') if args.host else next_probe + args.prova_link
         probe_worker = None
         probe_result = []
 
@@ -540,7 +613,7 @@ def serve_tunnel(args, db, cloudflared, children):
             if probe_worker is not None and not probe_worker.is_alive():
                 status = probe_result[0] if probe_result else None
                 if status != last_status:
-                    print_tunnel_status(host, status, verified)
+                    print_tunnel_status(host, status, verified, bool(args.host))
                     last_status = status
                 verified = verified or status is not None
                 interval = HEALTHY_PROBE_INTERVAL if status == 'local' else PROBE_INTERVAL
@@ -552,7 +625,7 @@ def serve_tunnel(args, db, cloudflared, children):
             elif probe_worker is not None and now >= probe_deadline and last_status is not None:
                 # Nessun secondo worker durante un controllo lento. Il monitor
                 # dei figli e Ctrl+C restano reattivi anche in questo caso.
-                print_tunnel_status(host, None, verified)
+                print_tunnel_status(host, None, verified, bool(args.host))
                 last_status = None
             # Un controllo in corso può ancora riuscire: si aspetta il suo esito,
             # ma non oltre PROBE_DEADLINE. Dopo la verifica il link non cambia più.
@@ -564,6 +637,13 @@ def serve_tunnel(args, db, cloudflared, children):
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.configura_dominio:
+        os.umask(0o077)
+        cloudflared = find_cloudflared(args.cloudflared)
+        if not cloudflared:
+            return fail('cloudflared non trovato: indica il percorso con --cloudflared.')
+        return configure_domain(cloudflared, args.configura_dominio)
+    args.host = None if args.rapido else saved_domain()
     db = Path(args.db).expanduser().resolve()
     reason = demo_reason(db)
     if reason:

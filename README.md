@@ -112,6 +112,14 @@ La password iniziale generata viene mostrata una sola volta. Comunicala in priva
 
 ### 2. Avviare il server e condividere il link
 
+**Indirizzo fisso.** Con un dominio gestito da Cloudflare, collegalo una volta sola. Il comando mostra un link per autorizzarlo dal browser:
+
+```bash
+poetry run python scripts/run_tunnel.py --configura-dominio formula1wfriends.com
+```
+
+Da allora il comando di avvio qui sotto usa sempre `https://formula1wfriends.com/`; con `--rapido` torna a un indirizzo temporaneo. Le credenziali restano in `.local/`: chi le possiede può rispondere al posto del sito, quindi non vanno condivise. Tieni acceso un solo computer alla volta, altrimenti i giocatori verrebbero distribuiti fra due database diversi. Il resto di questa sezione descrive soprattutto l'indirizzo temporaneo.
+
 ```bash
 poetry run python scripts/run_tunnel.py
 ```

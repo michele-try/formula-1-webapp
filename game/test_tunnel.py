@@ -732,6 +732,58 @@ class RunTunnelScriptTests(SimpleTestCase):
             connection.return_value.request.side_effect = OSError
             self.assertIsNone(self.script.rate_limit_seconds())
 
+    def fixed_domain(self, host='esempio.com'):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name, content in (('DOMAIN_FILE', {'host': host}), ('DOMAIN_CREDENTIALS', {'TunnelID': 'abc'})):
+            path = directory / name
+            path.write_text(json.dumps(content))
+            self.enterContext(mock.patch.object(self.script, name, path))
+        return directory
+
+    def test_fixed_domain_exposes_only_the_configured_host(self):
+        directory = self.fixed_domain()
+        args = self.script.parse_args([])
+        args.host = self.script.saved_domain()
+        command = self.script.tunnel_command(args, 'cf', directory, directory / 'pid', 1234)
+        self.assertEqual(command[-1], 'run')
+        self.assertNotIn('--url', command)
+        self.assertEqual(json.loads((directory / 'cloudflared.yml').read_text())['ingress'], [
+            {'hostname': 'esempio.com', 'service': 'http://127.0.0.1:1234'},
+            {'service': 'http_status:404'}])
+
+    def test_fixed_domain_is_never_rotated_while_unreachable(self):
+        self.fixed_domain()
+        parse = self.script.parse_args
+
+        def with_host(argv):
+            args = parse(argv)
+            args.host = 'esempio.com'
+            return args
+
+        with mock.patch.object(self.script, 'parse_args', side_effect=with_host), \
+                mock.patch.object(self.script, 'tunnel_command', return_value=['tunnel']):
+            out, processes, _ = self.simulate_run(
+                lambda host, now: 'local' if now > 1000 else None, 2000, ['esempio.com'])
+        self.assertEqual(processes.count(('start', 'tunnel')), 1)
+        self.assertNotIn('sostituito', out)
+        self.assertIn('https://esempio.com/', out)
+
+    def test_configure_domain_never_overwrites_dns_and_saves_only_on_success(self):
+        directory = self.fixed_domain()
+        self.script.DOMAIN_FILE.unlink()
+        for code in (1, 0):
+            with mock.patch.object(self.script.Path, 'home', return_value=directory), \
+                    mock.patch.object(self.script.subprocess, 'run') as run, \
+                    mock.patch('sys.stdout', new_callable=StringIO), \
+                    mock.patch('sys.stderr', new_callable=StringIO):
+                run.side_effect = lambda command: mock.Mock(returncode=code if 'route' in command else 0)
+                result = self.script.configure_domain('cf', 'Esempio.com')
+            self.assertEqual(result, 2 if code else 0)
+            self.assertEqual(run.call_args.args[0], ['cf', 'tunnel', 'route', 'dns', 'abc', 'esempio.com'])
+            self.assertEqual(self.script.saved_domain(), None if code else 'esempio.com')
+        with mock.patch('sys.stderr', new_callable=StringIO):
+            self.assertEqual(self.script.configure_domain('cf', 'https://esempio.com'), 2)
+
     def with_stop_handlers(self):
         for signum in self.script.STOP_SIGNALS:
             self.addCleanup(signal.signal, signum, signal.signal(signum, self.script.on_signal))
