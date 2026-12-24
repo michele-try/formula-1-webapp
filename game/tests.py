@@ -59,6 +59,11 @@ class WeekendTestCase(TestCase):
         self.now = clock.start()
         self.addCleanup(clock.stop)
 
+    @staticmethod
+    def without_filters(page):
+        """HTML della pagina senza la barra dei selettori stagione, regole e lega."""
+        return re.sub(r'<div class="season-filters">.*?</div>', '', page.content.decode(), count=1, flags=re.S)
+
     def ballot(self, session, codes):
         """B-D indica B in P1, P2 vuota e D in P3."""
         slots = ('pole',) if session.kind == 'pole' else ('P1', 'P2', 'P3')
@@ -81,10 +86,9 @@ class AccessTests(WeekendTestCase):
 
     def test_outsider_and_revoked_member_have_no_direct_access(self):
         outsider = get_user_model().objects.create_user('Carla', password='solo-test')
-        Membership.objects.create(user=outsider, league=League.objects.create(name='Altro'))
         response = self.client.post(reverse('login'), {'username': 'Carla', 'password': 'solo-test'})
-        self.assertTrue(response.context['form'].errors)
-        self.assertNotIn('_auth_user_id', self.client.session)
+        # L'account entra, ma può solo chiedere di far parte della lega.
+        self.assertRedirects(response, reverse('home'), target_status_code=403)
         for user in (self.bruno.user, outsider):
             self.client.force_login(user)
             if user == self.bruno.user:
@@ -207,7 +211,8 @@ class VotingTests(WeekendTestCase):
                         self.assertContains(page, f'>{code}<')
                     else:
                         self.assertNotContains(page, f'>{code}<')
-                self.assertNotContains(page, ' selected')
+                # Fuori dai tre selettori in testata nessuna scelta risulta selezionata.
+                self.assertNotIn(' selected', self.without_filters(page))
                 self.assertIn('no-store', page.headers['Cache-Control'])
                 dashboard = self.client.get(reverse('dashboard'))
                 self.assertEqual(dashboard.context['sent'], sent)
@@ -393,8 +398,9 @@ class SubstitutionTests(WeekendTestCase):
         new = SessionEntry.objects.get(session=self.pole, driver__code='NUO')
         old = self.entries[self.pole.pk, 'A']
         page = self.client.get(reverse('weekend', args=[self.pole.weekend_id]))
-        self.assertContains(page, f'<option value="{new.pk}"')
-        self.assertNotContains(page, f'<option value="{old}"')
+        ballot = self.without_filters(page)
+        self.assertIn(f'<option value="{new.pk}"', ballot)
+        self.assertNotIn(f'<option value="{old}"', ballot)
         vote_url = reverse('vote', args=[self.pole.window_id])
         response = self.client.post(vote_url, {'pole': old})
         self.assertContains(response, 'non partecipa più', status_code=400)

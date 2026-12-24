@@ -1,4 +1,5 @@
 import colorsys
+from collections import Counter
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -107,7 +108,7 @@ class MeanColorTests(AnalyticsBase):
 
     def test_both_potential_charts_expose_mean_color(self):
         data = report(self.ada, self.season)
-        for key in ('potential_points_chart', 'potential_ticks_chart'):
+        for key in ('potential_points_chart', 'potential_avg_chart', 'potential_ticks_chart'):
             self.assertTrue(data[key])
             for row in data[key]:
                 self.assertEqual(row['mean_color'], analytics._mean_color(row['color']))
@@ -357,7 +358,7 @@ class AnalyticsTests(AnalyticsBase):
         publish(self.ada, self.joint_pole, self.joint)
         publish(self.ada, self.joint_race, self.joint)
 
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):
             data = report(self.ada, self.season)
         self.assertEqual([p['rank'] for p in data['ranking']], [1, 1])
         self.assertEqual([p['name'] for p in data['pairs'] if p['rank'] == 1], ['ada', 'bruno'])
@@ -658,7 +659,7 @@ class OwnerFeedbackTests(AnalyticsBase):
         table = table[:table.index('</section>')]
         # Tre righe in ciascuna delle tre modalità.
         self.assertEqual(table.count('<th scope="row">'), 9)
-        self.assertIn(f'href="{reverse("my_drivers")}"', table)
+        self.assertIn(f'href="{reverse("my_drivers")}?stagione={self.season.selector}"', table)
         self.assertIn('style="--team:%s"' % TEAMS['McLaren'], table)
         self.assertIn('Norris <span class="pilot-code">NOR</span>', table)
         totals = table[:table.index('class="mode-avg"')]
@@ -726,6 +727,126 @@ class OwnerFeedbackTests(AnalyticsBase):
         Membership.objects.filter(pk=self.bruno.pk).update(active=False)
         self.client.force_login(self.bruno.user)
         self.assertEqual(self.assert_redirected_like_dashboard(url).status_code, 403)
+
+
+class PotentialPerChoiceTests(AnalyticsBase):
+    """Istogramma del potenziale «Per scelta», con valori calcolati a mano."""
+
+    def play(self):
+        # Esito: pole NOR; podio NOR, LEC, VER. ada prende la pole di NOR, LEC e
+        # VER e sbaglia HAM; bruno non vota la pole e centra solo LEC.
+        self.submit(self.ada, self.pole, self.qualification)
+        self.submit(self.ada, self.race, self.data(self.race, P1='HAM', P2='LEC', P3='VER'))
+        self.submit(self.bruno, self.race, self.data(self.race, P1='VER', P2='LEC', P3='HAM'))
+        self.close(self.pole)
+        self.close(self.race)
+        publish(self.ada, self.pole, self.qualification)
+        publish(self.ada, self.race, self.podium)
+
+    @staticmethod
+    def values(data):
+        return {row['code']: (row['points'], row['mean'], row['personal'])
+                for row in data['potential_avg_chart']}
+
+    def test_owner_example_and_pooled_mean(self):
+        # 14 punti su 4 posizioni = 3,5. Io: 10 punti in 5 scelte = 2. L'altro:
+        # 5 punti in 1 scelta. Gruppo: 15/6 = 2,5 (la media delle medie sarebbe 3,5).
+        pilots = {'NOR': dict(code='NOR', surname='Norris', color='#ff8000')}
+        row, = analytics._potential_avg_chart(
+            pilots, {'NOR': 14}, {'NOR': 4}, Counter({(1, 'NOR'): 10, (2, 'NOR'): 5}),
+            Counter({(1, 'NOR'): 5, (2, 'NOR'): 1}), 1)
+        self.assertEqual((row['points'], row['mean'], row['personal']), (3.5, 2.5, 2))
+        self.assertEqual((row['points_note'], row['mean_note'], row['personal_note']),
+                         (' (14/4)', ' (15/6)', ' (10/5)'))
+        self.assertEqual((row['width'], row['mean_above'], row['exceeded']), (100, False, False))
+        self.assertAlmostEqual(row['mean_width'], 100 * 2.5 / 3.5)
+        self.assertAlmostEqual(row['personal_width'], 100 * 2 / 3.5)
+
+    def test_values_scale_and_order_under_both_rules(self):
+        self.play()
+        for rule, order, nor, lec, ver in (
+            ('2026', ['VER', 'NOR', 'LEC'], (3.5, 5, 5), (3, 3, 3), (4, 2, 4)),
+            ('2025', ['NOR', 'LEC', 'VER'], (4.5, 5, 5), (2, 2, 2), (1, 0.5, 1)),
+        ):
+            with self.subTest(rule=rule):
+                data = report(self.ada, self.season, scoring_rules=rule)
+                rows = {row['code']: row for row in data['potential_avg_chart']}
+                self.assertEqual([row['code'] for row in data['potential_avg_chart']][:3], order)
+                values = self.values(data)
+                self.assertEqual((values['NOR'], values['LEC'], values['VER']), (nor, lec, ver))
+                # Nessuna posizione ma scelto da entrambi: zero. Mai scelto: mancante.
+                self.assertEqual(values['HAM'], (0, 0, 0))
+                self.assertEqual(values['PIA'], (0, None, None))
+                self.assertEqual((rows['HAM']['marker'], rows['PIA']['marker']), (True, False))
+                # La scala è 5, il valore di ada su NOR, non il potenziale massimo.
+                self.assertAlmostEqual(rows['NOR']['width'], 20 * nor[0])
+                self.assertEqual((rows['NOR']['mean_width'], rows['NOR']['personal_width']), (100, 100))
+                self.assertEqual([code for code, row in rows.items() if row['exceeded']], ['NOR'])
+                self.assertTrue(rows['NOR']['mean_above'])
+                self.assertFalse(rows['LEC']['mean_above'])
+                for row in rows.values():
+                    self.assertLessEqual(max(row['width'], row['mean_width'] or 0, row['personal_width'] or 0), 100)
+
+    def test_only_my_value_above_the_bar(self):
+        # Barra 7/2 = 3,5; io 5/1 = 5; gruppo 5/2 = 2,5: la media resta davanti.
+        pilots = {'NOR': dict(code='NOR', surname='Norris', color='#ff8000')}
+        row, = analytics._potential_avg_chart(
+            pilots, {'NOR': 7}, {'NOR': 2}, Counter({(1, 'NOR'): 5, (2, 'NOR'): 0}),
+            Counter({(1, 'NOR'): 1, (2, 'NOR'): 1}), 1)
+        self.assertEqual((row['points'], row['mean'], row['personal']), (3.5, 2.5, 5))
+        self.assertEqual((row['personal_width'], row['mean_above'], row['exceeded']), (100, False, True))
+
+    def test_missing_values_are_dashes_and_numbers_are_localised(self):
+        self.play()
+        self.client.force_login(self.bruno.user)
+        html = self.client.get(reverse('dashboard')).content.decode()
+        panel = html[html.index('<div class="potential-avg" data-potential-panel>'):
+                     html.index('<div class="potential-ticks" data-potential-panel>')]
+        columns = {code: column for column in panel.split('<li class="potential-column"')[1:]
+                   for code in re.findall(r'class="potential-code">(\w+)<', column)}
+        nor = 'NOR · Norris — Potenziale: 3,5 (7/2) · Media gruppo: 5,0 (5/1) · Tu: —'
+        self.assertIn(f'aria-label="{nor}" title="{nor}"', columns['NOR'])
+        self.assertIn('data-potential="3,5 (7/2)" data-mean="5,0 (5/1)" data-personal="—"', columns['NOR'])
+        self.assertNotIn('potential-personal', columns['NOR'])
+        # Media più alta: dietro la barra della squadra, che resta visibile.
+        self.assertLess(columns['NOR'].index('potential-mean'), columns['NOR'].index('potential-bar'))
+        self.assertLess(columns['VER'].index('potential-bar'), columns['VER'].index('potential-mean'))
+        self.assertIn('height="70.0"', columns['NOR'])
+        self.assertIn('potential-value-inside', columns['NOR'])
+        self.assertNotIn('potential-value-inside', columns['VER'])
+        self.assertIn('data-potential="0,0" data-mean="0,0 (0/2)" data-personal="0,0 (0/1)"', columns['HAM'])
+        self.assertIn('potential-personal', columns['HAM'])
+        self.assertIn('data-potential="0,0" data-mean="—" data-personal="—"', columns['PIA'])
+        self.assertNotIn('potential-mean', columns['PIA'])
+
+    def test_cancelled_session_leaves_every_count(self):
+        self.play()
+        cancel_session(self.ada, self.pole)
+        values = self.values(report(self.ada, self.season))
+        # Senza pole: NOR vale 2 punti in una posizione e nessuno lo ha scelto.
+        self.assertEqual(values['NOR'], (2, None, None))
+        self.assertEqual(values['VER'], (4, 2, 4))
+
+    def test_pending_session_has_no_choices(self):
+        self.submit(self.ada, self.pole, self.qualification)
+        self.close(self.pole)
+        data = report(self.ada, self.season)
+        self.assertEqual(data['potential_voter_count'], 1)
+        self.assertEqual(self.values(data)['NOR'], (0, None, None))
+
+    def test_nonparticipant_sees_group_only(self):
+        self.play()
+        outsider = Membership.objects.create(
+            user=get_user_model().objects.create_user('noniscritto'), league=self.ada.league)
+        data = report(outsider, self.season)
+        self.assertFalse(data['season_participant'])
+        self.assertEqual(self.values(data)['NOR'], (3.5, 5, None))
+        self.assertTrue(all(row['personal'] is None and row['personal_width'] is None and not row['marker']
+                            for row in data['potential_avg_chart']))
+        self.client.force_login(outsider.user)
+        html = self.client.get(reverse('dashboard')).content.decode()
+        self.assertNotIn('potential-personal"', html)
+        self.assertIn('Media gruppo: 5,0 (5/1) · Tu: —', html)
 
 
 class NonVoterChartTests(AnalyticsBase):
@@ -879,6 +1000,9 @@ class OwnerRequestsTests(AnalyticsBase):
             '<input type="radio" name="vista-potenziale" id="vista-potenziale-punti" value="punti" checked>', html)
         self.assertInHTML(
             '<input type="radio" name="vista-potenziale" id="vista-potenziale-tick" value="tick">', html)
+        switch = html[html.index('id="vista-potenziale-punti"'):]
+        self.assertEqual(re.findall(r'<label for="vista-potenziale-\w+">(.*?)</label>', switch),
+                         ['Totali', 'Per scelta', 'Tick'])
         # Senza JavaScript la vista Totali precede quella Per scelta nel documento.
         self.assertLess(html.index('class="mode-total"'), html.index('class="mode-avg"'))
 
@@ -1213,3 +1337,79 @@ class LateVoterColorTests(AnalyticsBase):
                          (analytics.COLORS[1], analytics.COLORS[2]))
         self.assertEqual({r['name']: r['color'] for r in after['versus_options']},
                          {'ada': analytics.COLORS[0], 'carla': analytics.COLORS[2]})
+
+
+class PositionChartTests(AnalyticsBase):
+    """Previsto e reale: valori calcolati a mano, fuori dal podio = 4."""
+
+    def play(self):
+        # Gara 1: ada e bruno votano. Gara 2: vota solo ada.
+        self.submit(self.ada, self.race, self.data(self.race, P1='NOR', P2='LEC', P3='VER'))
+        self.submit(self.bruno, self.race, self.data(self.race, P1='LEC', P2='NOR', P3='HAM'))
+        self.submit(self.ada, self.joint_race, {
+            **self.data(self.joint_pole, pole='NOR'), **self.data(self.joint_race, P1='NOR', P2='LEC', P3='VER')})
+        self.close(self.race)
+        self.close(self.joint_race)
+        publish(self.ada, self.race, self.data(self.race, P1='NOR', P2='VER', P3='LEC'))
+
+    def finish(self):
+        publish(self.ada, self.joint_race, self.data(self.joint_race, P1='VER', P2='NOR', P3='HAM'))
+
+    @staticmethod
+    def pilot(member, season, code):
+        return next(p for p in report(member, season)['position_charts'] if p['code'] == code)
+
+    @staticmethod
+    def point(y, races, hits, votes):
+        return dict(y=y, races=races, hits=hits, votes=votes)
+
+    def test_hand_computed_points(self):
+        self.play()
+        self.finish()
+        point = self.point
+        nor = self.pilot(self.ada, self.season, 'NOR')
+        self.assertEqual(nor['truth'], dict(
+            own=[point(1, 1, 1, 1), point(1, 1, 0, 1), None, None],
+            group=[point(2, 1, 0, 1), None, None, None]))
+        self.assertEqual(nor['guess'], dict(
+            real=[point(1.5, 2, 1, 2), None, None, None], group=[point(2, 1, 0, 1), None, None, None]))
+        lec = self.pilot(self.ada, self.season, 'LEC')
+        self.assertEqual(lec['truth']['own'], [None, None, point(2, 1, 0, 1), point(2, 1, 0, 1)])
+        self.assertEqual(lec['guess']['real'], [None, point(3.5, 2, 0, 2), None, None])
+        # HAM mai scelto da ada: previsto fuori dal podio in entrambe le gare.
+        ham = self.pilot(self.ada, self.season, 'HAM')
+        self.assertEqual(ham['truth']['own'], [None, None, point(4, 1, 0, 1), point(4, 1, 1, 1)])
+        self.assertEqual(ham['guess']['real'], [None, None, None, point(3.5, 2, 1, 2)])
+        self.assertEqual(ham['guess']['group'], [None, None, None, point(3, 1, 0, 1)])
+
+    def test_group_excludes_the_viewer_and_unvoted_races_do_not_count(self):
+        self.play()
+        self.finish()
+        nor = self.pilot(self.bruno, self.season, 'NOR')
+        self.assertEqual(nor['truth']['own'], [self.point(2, 1, 0, 1), None, None, None])
+        self.assertEqual(nor['truth']['group'], [self.point(1, 1, 1, 1), self.point(1, 1, 0, 1), None, None])
+        self.assertEqual(nor['guess']['real'], [None, self.point(1, 1, 0, 1), None, None])
+        self.assertEqual(nor['guess']['group'], [None, self.point(1, 1, 1, 1), None, None])
+
+    def test_only_official_races_the_driver_took_part_in(self):
+        self.play()  # la seconda gara è chiusa ma senza risultato
+        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1))
+        self.finish()
+        self.joint_race.entries.filter(driver__code='NOR').update(status=SessionEntry.WITHDRAWN)
+        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1))
+        cancel_session(self.ada, self.race)
+        self.assertNotIn('NOR', [p['code'] for p in report(self.ada, self.season)['position_charts']])
+
+    def test_default_driver_and_page(self):
+        self.client.force_login(self.ada.user)
+        self.assertContains(self.client.get(reverse('dashboard')), 'id="previsto-reale"')
+        self.assertNotContains(self.client.get(reverse('dashboard')), 'id="position-data"')
+        self.play()
+        data = report(self.ada, self.season)
+        # NOR, LEC e VER scelti una volta e sul podio una volta: decide il cognome.
+        self.assertEqual(data['position_default'], 'LEC')
+        names = [p['surname'].casefold() for p in data['position_charts']]
+        self.assertEqual(names, sorted(names))
+        page = self.client.get(reverse('dashboard'))
+        self.assertContains(page, 'id="position-data"')
+        self.assertContains(page, '<option value="LEC" selected>')

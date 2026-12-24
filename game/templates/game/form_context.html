@@ -1,0 +1,2 @@
+{# Ogni modulo dichiara la propria lega: una scheda aperta su un'altra lega non lo devia. #}
+<input type="hidden" name="lega" value="{{ member.league_id }}">{% if scoring_alternative %}<input type="hidden" name="regole" value="{{ scoring_rule_code }}">{% endif %}

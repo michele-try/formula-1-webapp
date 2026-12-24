@@ -179,3 +179,11 @@ Il blocco personale limita le modifiche del solo autore. La finestra comune cont
 ## Iscrizioni alla stagione (23 dicembre 2026)
 
 `SeasonMembership` collega `Membership` e `Season` con unicità della coppia e attributo `active`. Una riga assente indica un giocatore mai iscritto, una riga inattiva indica un ritiro (DNF). Il legame dei pronostici con l'iscrizione alla lega resta stabile attraverso ritiro e reiscrizione. La migrazione 0009 ricostruisce le iscrizioni dalle previsioni esistenti e iscrive i gestori alle stagioni aperte. Le operazioni di voto, iscrizione e ritiro usano transazioni e acquisiscono il lock della stagione prima di quello del membro. Gli account mantengono accesso ai dati già pubblici. I comandi per nuove stagioni garantiscono l'iscrizione del gestore, mentre il comando demo iscrive i due giocatori dimostrativi.
+
+## Gestore della lega e richieste (24 dicembre 2026)
+
+`League.owner` indica il gestore della lega, un account protetto dalla cancellazione. È separato da `Membership.manager`, che identifica chi amministra i Gran Premi. `JoinRequest` registra una richiesta in attesa, unica per lega e account; accettarla o rifiutarla la elimina. L'accettazione crea o riattiva la `Membership` e non tocca mai `SeasonMembership`. La rimozione imposta `Membership.active` a falso e conserva pronostici, punti e iscrizioni alle stagioni. Le operazioni bloccano prima la lega e poi l'iscritto. La migrazione 0010 modifica solo lo schema: nelle leghe esistenti il gestore si assegna con `giocatori proprietario`.
+
+Un utente ha una `Membership` per ogni lega, fino a 5 attive (`MAX_LEAGUES`). Pronostici e iscrizioni alle stagioni restano legati alla `Membership`, quindi separati per lega. La lega corrente è conservata nella sessione; ogni modulo inviato dichiara la propria, così due schede aperte su leghe diverse non si confondono. Creazione, accettazione e richiesta bloccano l'account per rispettare il limite anche con operazioni contemporanee.
+
+L'uscita imposta `Membership.active=False`. L'eliminazione di una lega rimuove a cascata iscrizioni, pronostici, revisioni, scelte, punti e richieste. È rifiutata se la lega contiene un'iscrizione con `manager=True` o autrice di un `ResultVersion`, perché i risultati sono globali. Ordine dei blocchi: lega, stagioni, iscrizioni.

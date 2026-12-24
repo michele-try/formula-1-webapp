@@ -99,6 +99,18 @@ thead th { font-size: .76rem; letter-spacing: .08em; color: var(--muted); text-t
 .season-switch select, .season-switch button { width: auto; min-height: 36px; border: 1px solid var(--line); background-color: white; border-radius: 6px; padding: 5px 9px; color: var(--ink) }
 .season-switch select { padding-right: 32px }
 .season-switch button { cursor: pointer }
+/* Il nome della lega può essere una parola sola lunga. */
+.eyebrow, h1, .account-section p { overflow-wrap: anywhere }
+/* Larghezze fisse: i tre selettori non si spostano cambiando pagina, regole o lega. */
+#season-select { width: 8.5rem }
+#scoring-rule-select { width: 10.5rem }
+#league-select { width: 13rem }
+.season-switch select { max-width: 100%; text-overflow: ellipsis }
+@media (max-width: 700px) {
+  .season-filters { display: grid; grid-template-columns: 5fr 6fr 7fr; gap: 8px }
+  .season-switch { flex-direction: column; align-items: stretch; gap: 3px; min-width: 0 }
+  .season-switch select { width: 100% !important; min-width: 0; padding: 5px 26px 5px 8px; background-position: right 6px center }
+}
 
 /* Track artwork */
 .asphalt {
@@ -193,12 +205,50 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
 .enrollment-banner h2 { font-size: 1.25rem; margin-bottom: 6px }
 .enrollment-banner p, .enrollment-status { margin: 0; color: var(--muted) }
 .enrollment-banner form, .enrollment-row form { flex: 0 0 auto }
-.account-enrollments { margin-top: 20px }
+.account-section { margin-top: 20px }
 .enrollment-list { list-style: none; margin: 0; padding: 0 }
 .enrollment-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; padding: 14px 0; border-top: 1px solid var(--line) }
 .enrollment-status { font-size: .9rem; margin-top: 3px }
 .enrollment-withdraw { background: white; color: var(--ink); border: 1px solid var(--line) }
 .enrollment-withdraw:hover { border-color: var(--ink) }
+.league-members { margin-top: 20px }
+.button-link { display: inline-block; padding: 12px 18px; border-radius: 8px; background: var(--ink); color: white; font-weight: 800 }
+.button-link.secondary { background: white; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line) }
+.league-form { margin: 0 }
+.league-form label { display: block; margin-bottom: 6px; font-weight: 700 }
+.league-field { display: flex; flex-wrap: wrap; gap: 10px; max-width: 620px }
+.league-field input { flex: 1 1 200px }
+.league-field button { flex: 0 0 auto }
+.field-error { margin: 8px 0 0; color: #9c2012; font-weight: 700 }
+.league-search-state { margin: 12px 0 0; overflow-wrap: anywhere }
+.text-link { text-decoration: underline }
+.league-scroll { max-height: 340px; margin-top: 14px; overflow-y: auto; border-bottom: 1px solid var(--line) }
+.league-scroll .enrollment-row { padding-right: 10px }
+.league-current { border-color: var(--ink) }
+.join-league { max-width: 620px; margin-inline: auto }
+.back-link { display: inline-block; margin-bottom: 12px; font-weight: 700 }
+.back-link:hover { color: var(--accent) }
+.league-person { min-width: 0; overflow-wrap: anywhere }
+.league-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); font-size: .8rem; font-weight: 700 }
+.league-actions { display: flex; flex-wrap: wrap; gap: 10px }
+.league-actions :is(button, a), .league-scroll, .league-scroll button, .league-remove summary { position: relative }
+.league-remove summary { padding: 10px 0; color: #9c2012; font-weight: 800 }
+.league-remove[open] { flex-basis: 100% }
+.league-remove p { margin: 0 0 12px; overflow-wrap: anywhere }
+.league-remove button, .league-danger button { background: #9c2012 }
+.league-danger { border-color: #9c2012 }
+.league-danger ul { margin: 0 0 16px; padding-left: 1.2rem }
+.league-danger :is(p, label) { overflow-wrap: anywhere }
+.button-link.league-delete { color: #9c2012 }
+.league-menu { padding: 0 }
+.league-menu > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: clamp(16px,2.2vw,24px) clamp(18px,2.4vw,28px); border-radius: 14px; list-style: none }
+.league-menu > summary::-webkit-details-marker { display: none }
+.league-menu > summary::before { content: '▸'; color: var(--accent); width: 1ch }
+.league-menu[open] > summary::before { content: '▾' }
+.league-menu > summary h2 { margin: 0 }
+.league-pending { margin-left: 0; border-color: var(--accent) }
+.league-group { padding: 20px clamp(18px,2.4vw,28px); border-top: 1px solid var(--line) }
+.league-group > h3 { margin-bottom: 10px }
 .login-layout {
   margin: 5vh auto;
   max-width: 920px;

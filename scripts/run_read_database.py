@@ -100,11 +100,15 @@ def recover_user_password(args):
         try:
             setup_django('config.settings_tunnel')
             call_command('giocatori', 'reimposta', args.utente)
-            from game.models import Membership
-            if not Membership.objects.filter(
-                    user__username=args.utente, user__is_active=True, active=True).exists():
+            from django.contrib.auth import get_user_model
+            from game.services import user_leagues
+            user = get_user_model().objects.get(username=args.utente)
+            if not user.is_active:
                 print('Attenzione: l\'account è disattivato e non può accedere. '
                       'Per riattivarlo usa «manage.py giocatori aggiungi».')
+            elif not user_leagues(user).exists():
+                print('Attenzione: l\'account non fa parte di alcuna lega. '
+                      'Può accedere solo per chiedere di entrare.')
         except (CommandError, ImproperlyConfigured) as error:
             raise SystemExit(str(error)) from None
         except DatabaseError as error:

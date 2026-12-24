@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 from uuid import uuid4
 
@@ -68,6 +69,34 @@ class SeasonNavigationTests(TestCase):
         self.client.force_login(self.historical.user)
         self.assertEqual(self.client.get(reverse('home')).status_code, 403)
 
+    def test_rules_box_follows_season_default(self):
+        archive = Season.objects.create(year=2025, archived=True, scoring_rules='2025')
+        spa = Weekend.objects.create(season=archive, round_no=1, name='Spa')
+        for kind in ('pole', 'race'):
+            Session.objects.create(weekend=spa, window=VotingWindow.objects.create(), kind=kind)
+        self.client.force_login(self.player.user)
+        for year, italian, english in (
+            (2025, ('La P1 vale <b>4 punti</b>, la P2 <b>2</b> e la P3 <b>1</b>',
+                    'vale in tutto <b>10 punti</b>', 'arrivi a <b>20 punti</b>'),
+             'P1 earns <b>4 points</b>, P2 earns <b>2</b> and P3 earns <b>1</b>'),
+            (2027, ('La P1 vale <b>2 punti</b>, la P2 <b>3</b> e la P3 <b>4</b>',
+                    'vale in tutto <b>15 punti</b>', 'arrivi a <b>25 punti</b>'),
+             'P1 earns <b>2 points</b>, P2 earns <b>3</b> and P3 earns <b>4</b>'),
+        ):
+            with self.subTest(year=year):
+                page = self.client.get(reverse('home'), {'stagione': year})
+                self.assertContains(page, 'Q3 per ottenere <b>5 punti</b>')
+                for text in italian:
+                    self.assertContains(page, text)
+                points = [field['points'] for group in page.context['windows']
+                          for item in group['sessions'] for field in item['fields']]
+                self.assertEqual(points, [5, 4, 2, 1] if year == 2025 else [5, 2, 3, 4])
+                self.assertEqual(re.findall(r'<small>(\d) pt</small>', page.content.decode()),
+                                 [str(value) for value in points])
+                self.client.cookies['django_language'] = 'en'
+                self.assertContains(self.client.get(reverse('home'), {'stagione': year}), english)
+                del self.client.cookies['django_language']
+
     def test_scoring_rules_default_navigation_and_reset(self):
         archive = Season.objects.create(year=2025, archived=True, scoring_rules='2025')
         self.client.force_login(self.player.user)
@@ -85,7 +114,8 @@ class SeasonNavigationTests(TestCase):
                 reset = self.client.get(reverse(url), {'stagione': self.current.selector})
                 self.assertEqual(reset.context['scoring_rule_code'], '2026')
         home = self.client.get(reverse('home'))
-        self.assertNotContains(home, 'id="scoring-rule-select"')
+        self.assertEqual(home.context['scoring_rule_code'], '2026')
+        self.assertFalse(home.context['scoring_alternative'])
         absent = self.client.get(reverse('my_drivers'), {'stagione': '2025'})
         self.assertContains(absent, 'Non hai partecipato a questa stagione.')
         self.assertNotContains(absent, 'id="punti-persi"')

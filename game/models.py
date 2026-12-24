@@ -151,6 +151,11 @@ class SessionEntry(m.Model):
 
 class League(m.Model):
     name = m.CharField(max_length=60, unique=True)
+    # Gestore della lega: accetta e rimuove gli iscritti. È un ruolo distinto da
+    # Membership.manager, che chiude i voti e pubblica i risultati.
+    owner = m.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=m.PROTECT, related_name='owned_leagues',
+    )
 
 
 class Membership(m.Model):
@@ -163,6 +168,16 @@ class Membership(m.Model):
 
     class Meta:
         unique_together = [('league', 'user')]
+
+
+class JoinRequest(m.Model):
+    """Richiesta in attesa: accettarla o rifiutarla la cancella."""
+    league = m.ForeignKey(League, on_delete=m.CASCADE, related_name='join_requests')
+    user = m.ForeignKey(settings.AUTH_USER_MODEL, on_delete=m.CASCADE, related_name='join_requests')
+    created_at = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [m.UniqueConstraint(fields=['league', 'user'], name='unique_join_request')]
 
 
 class SeasonMembership(m.Model):

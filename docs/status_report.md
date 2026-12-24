@@ -1,5 +1,39 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 24 dicembre 2026 · Previsto e reale, uscita ed eliminazione delle leghe
+
+**Previsto e reale.** In Statistiche due grafici per il pilota scelto dal menu: dove lo si era messo per ogni posizione vera, e dove è arrivato per ogni previsione. Il proprietario ha approvato formule, gruppo senza il titolare e statistica «Esatte». Definizioni in [analytics](analytics.md). Un ricalcolo separato sui dati del gruppo ha confrontato 5.616 punti senza differenze.
+
+**Leghe.** Tutta la gestione è nel menu a scomparsa «Gestione leghe» di Il mio account. Si può uscire da una lega conservando voti e punti; il gestore può eliminarla riscrivendone il nome. La lega che contiene il gestore dei Gran Premi non si può eliminare, perché i risultati ufficiali sono comuni. Nessuna migrazione.
+
+Leghe realizzate dall'agente Backend, grafici dal Lead.
+
+**Aperto:** una richiesta di ingresso non si può ritirare e una lega non si può cedere. Chi resta senza leghe non può crearne una, solo chiedere di entrare. Concorrenza provata solo su SQLite.
+
+## 24 dicembre 2026 · Più leghe e tre selettori comuni
+
+**Leghe.** Ogni utente già in una lega può crearne altre da Il mio account, cercarne una per nome o nell'elenco e chiedere di entrare. Il gestore può rinominarla. Massimo 5 leghe per utente. Il proprietario ha scelto voti e iscrizioni alle stagioni separati per lega, quindi lo schema non cambia: `Membership` lega già ogni pronostico alla lega. Calendario e risultati restano comuni e li amministra ada da «Tra amici». L'invito da parte del gestore è rimandato a dopo l'MVP.
+
+**Selettori.** Stagione, regole e lega compaiono in ogni pagina, nello stesso ordine e nella stessa posizione. La lega scelta resta nella sessione. Ogni modulo dichiara la propria lega, così un voto inviato da una scheda aperta su un'altra lega non finisce in quella sbagliata.
+
+**Regole nei Gran Premi.** Con regole diverse da quelle della stagione i punti della pagina si ricalcolano in lettura con lo stesso servizio dei punti ufficiali, che non cambiano. Su una copia del gruppo la somma di tutti i GP coincide con la classifica per 2025 e 2026 con entrambi i regolamenti (647, 666, 734 e 775 punti).
+
+Backend e QA indipendente effettivamente avviati; barra dei selettori e pagina GP realizzate dal Lead. Corretto anche il test nel browser sul cambio delle regole, che agiva prima del caricamento della pagina.
+
+**Aperto:** concorrenza provata solo su SQLite. `game/browser.py` fallisce perché cerca la sigla del pilota al posto del cognome, già prima di queste modifiche.
+
+## 24 dicembre 2026 · Gestore della lega, regole per stagione e potenziale per scelta
+
+**Lega.** Il gestore (`League.owner`, chi crea la lega) accetta e rimuove gli iscritti da Il mio account → Gestione della lega. Nella lega attuale è michele. Il ruolo è separato da quello di ada, che continua a chiudere i voti e pubblicare i risultati. Accettare un utente non lo iscrive ad alcuna stagione. Il proprietario ha scelto di non aprire una registrazione pubblica: gli account si creano da terminale, con `aggiungi --in-attesa` se devono chiedere di entrare. Un account fuori dalla lega vede solo la pagina di richiesta. Chi viene rimosso esce anche da classifiche e statistiche storiche; voti e punti restano nel database e tornano con la riammissione.
+
+**Regole.** «Come si gioca» e i punti accanto alle posizioni seguono il regolamento predefinito della stagione mostrata.
+
+**Istogramma del potenziale.** Modalità Totali, Per scelta e Tick. La formula approvata dal proprietario è in [analytics.md](analytics.md).
+
+Backend, Data Science e QA indipendente effettivamente avviati. Il QA ha ricalcolato il grafico in 200 casi senza differenze e ha trovato un difetto lieve, corretto dal Lead (pagina vuota se la sessione scade durante un'azione sulla lega). Il Lead ha provato migrazione e pagine a 375 e 1340 px su una copia del gruppo.
+
+**Aperto:** richieste davvero simultanee e PostgreSQL non provati. Il test `test_scoring_rules_navigation_on_mobile_and_desktop` di `browser_season` fallisce anche sul codice precedente. Nelle stagioni storiche «Chiuso il» appare senza data, con un errore JavaScript già presente.
+
 ## 23 dicembre 2026 · Menu piloti, confronto e chiusura di prova
 
 Il menu dei piloti mostra colore della squadra e cognome in grassetto, nella scelta e nell'elenco. È tornato attivo anche in `compile_test`, dove dal 21 dicembre si usavano i menu nativi perché sul dispositivo del proprietario l'elenco non si apriva. La causa di allora non è stata trovata: va riprovato su quel dispositivo.

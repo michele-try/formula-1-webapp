@@ -1,0 +1,28 @@
+{% load i18n %}
+{# Eliminazione definitiva: mostra che cosa si perde e chiede di riscrivere il nome. #}
+<section class="card league-members league-danger" id="elimina-lega" aria-labelledby="league-delete-heading">
+  <h2 id="league-delete-heading">{% translate 'Elimina la lega' %}</h2>
+  {% if league_protected %}
+    <p>{% translate 'Questa lega non si può eliminare: ne fa parte chi gestisce i Gran Premi o chi ha pubblicato risultati ufficiali, che valgono per tutte le leghe.' %}</p>
+  {% else %}
+    <p><strong>{% translate 'L’eliminazione è definitiva: lo storico della lega non si può recuperare.' %}</strong></p>
+    <p>{% translate 'Si perdono:' %}</p>
+    <ul>
+      <li>{% translate 'iscritti, te compreso' %}: <strong>{{ losses.members }}</strong></li>
+      <li>{% translate 'pronostici a votazione chiusa, anche di chi è uscito' %}: <strong>{{ losses.predictions }}</strong></li>
+      <li>{% translate 'pronostici delle votazioni aperte, non contati perché ancora segreti' %}</li>
+      <li>{% translate 'punti, iscrizioni alle stagioni e richieste in attesa.' %}</li>
+    </ul>
+    <p>{% translate 'Account, calendario, risultati ufficiali e altre leghe non cambiano.' %}</p>
+    {% if only_league %}<p>{% translate 'È la tua unica lega: dopo potrai solo chiedere di entrare in un’altra.' %}</p>{% endif %}
+    <form class="league-form" method="post" action="{% url 'league_delete' %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+      {% csrf_token %}{% include 'game/form_context.html' %}
+      <label for="league-delete-name">{% blocktranslate with name=member.league.name %}Per confermare riscrivi il nome della lega: «{{ name }}»{% endblocktranslate %}</label>
+      <div class="league-field">
+        <input type="text" id="league-delete-name" name="conferma" value="{{ typed_name }}" required autocomplete="off" autocapitalize="off" spellcheck="false"{% if delete_error %} aria-invalid="true" aria-describedby="league-delete-error" autofocus{% endif %}>
+        <button type="submit">{% translate 'Elimina definitivamente' %}</button>
+      </div>
+      {% if delete_error %}<p class="field-error" id="league-delete-error" role="alert">{{ delete_error }}</p>{% endif %}
+    </form>
+  {% endif %}
+</section>

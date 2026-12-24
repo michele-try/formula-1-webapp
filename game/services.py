@@ -1,22 +1,29 @@
 """Operazioni di gioco. Le scritture sulle finestre dello stesso GP sono serializzate."""
+import re
+import unicodedata
 from datetime import timedelta
 from uuid import uuid4
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db import IntegrityError, transaction
+from django.db.models import F, OuterRef, ProtectedError, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.translation import gettext
 
 from .models import (
-    Driver, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
+    Driver, JoinRequest, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
     SessionResult, SessionScore, VotingWindow, Weekend,
 )
 from .scoring import DEFAULT_RULES, RULES, score_session
 
 POINTS = RULES[DEFAULT_RULES].points
 TEST_CLOSE_DELAY = timedelta(minutes=1)
+# Leghe di cui un utente può far parte, comprese quelle che gestisce.
+# Caratteri che non si vedono ma non rientrano nelle categorie di controllo Unicode.
+INVISIBLE = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]')
+MAX_LEAGUES = 5
 SLOTS = {'pole': ('pole',), 'race': ('P1', 'P2', 'P3')}
 
 
@@ -47,13 +54,286 @@ def counted_revisions():
 
 
 def lock_active_member(member):
-    active = Membership.objects.select_for_update().filter(
+    # Solo l'iscrizione: bloccare anche l'account violerebbe l'ordine comune delle leghe.
+    active = Membership.objects.select_for_update(of=('self',)).filter(
         pk=member.pk, user_id=member.user_id, league_id=member.league_id,
         active=True, user__is_active=True, historical_only=False,
     ).first()
     if active is None:
         raise PermissionDenied
     return active
+
+
+# Leghe: ordine comune dei blocchi. Prima le leghe in ordine di pk (la prima fa anche da
+# blocco unico per i nomi), poi l'iscrizione di chi agisce, poi l'account di cui cambiano
+# le leghe, infine la sua iscrizione. Il blocco sull'account serializza le operazioni
+# contemporanee su leghe diverse, così il limite di leghe non si supera.
+# L'eliminazione blocca anche le stagioni, dopo la lega e prima delle iscrizioni: voti e
+# risultati partono dalla stagione, quindi l'ordine resta comune anche con loro.
+
+def is_historical_account(user):
+    """Account importato solo per conservare i pronostici: non può accedere."""
+    memberships = list(Membership.objects.filter(user=user).values_list('historical_only', flat=True))
+    return bool(memberships) and all(memberships)
+
+
+def lock_user(user):
+    locked = get_user_model().objects.select_for_update().filter(pk=user.pk, is_active=True).first()
+    if locked is None:
+        raise PermissionDenied
+    return locked
+
+
+def user_leagues(user):
+    """Leghe di cui l'utente fa parte: contano per il limite."""
+    return Membership.objects.filter(user=user, active=True, historical_only=False)
+
+
+def at_league_limit(user):
+    return user_leagues(user).count() >= MAX_LEAGUES
+
+
+def check_league_limit(user):
+    if at_league_limit(user):
+        raise ValidationError(
+            gettext('Fai già parte di %(limit)s leghe, il massimo per ogni utente.') % {'limit': MAX_LEAGUES}
+        )
+
+
+def lock_league_names():
+    """Un nome alla volta: maiuscole e accenti sfuggono al vincolo di unicità del database."""
+    League.objects.select_for_update().order_by('pk').first()
+
+
+def league_name_key(name):
+    """Forma di confronto: ignora maiuscole e varianti tipografiche dello stesso carattere."""
+    return unicodedata.normalize('NFKC', name).casefold()
+
+
+def clean_league_name(name, *, exclude=None):
+    """Nome della lega normalizzato e non ancora usato. Va chiamata dopo lock_league_names()."""
+    name = unicodedata.normalize('NFC', ' '.join((name or '').split()))
+    if not name:
+        raise ValidationError(gettext('Scrivi il nome della lega.'))
+    if len(name) > 60:
+        raise ValidationError(gettext('Il nome della lega può avere al massimo 60 caratteri.'))
+    # Anche i caratteri invisibili: renderebbero indistinguibili due nomi diversi.
+    if any(unicodedata.category(char) in ('Cc', 'Cf', 'Cs', 'Co') or INVISIBLE.match(char) for char in name):
+        raise ValidationError(gettext('Il nome della lega contiene caratteri non ammessi.'))
+    others = League.objects.exclude(pk=exclude).values_list('name', flat=True)
+    if league_name_key(name) in {league_name_key(other) for other in others}:
+        raise ValidationError(gettext('Esiste già una lega con questo nome. Scegline un altro.'))
+    return name
+
+
+def save_league(league):
+    try:
+        with transaction.atomic():
+            league.save()
+    except IntegrityError as exc:
+        raise ValidationError(gettext('Esiste già una lega con questo nome. Scegline un altro.')) from exc
+
+
+@transaction.atomic
+def create_league(user, name):
+    """Crea una lega gestita dall'utente. I risultati dei GP restano a chi già li gestisce."""
+    lock_league_names()
+    user = lock_user(user)
+    if not user_leagues(user).exists():
+        raise PermissionDenied
+    check_league_limit(user)
+    league = League(name=clean_league_name(name), owner=user)
+    save_league(league)
+    Membership.objects.create(league=league, user=user)
+    return league
+
+
+@transaction.atomic
+def rename_league(member, name):
+    lock_league_names()
+    league = lock_owned_league(member)
+    league.name = clean_league_name(name, exclude=league.pk)
+    save_league(league)
+    return league
+
+
+def search_leagues(user, text='', limit=50):
+    """Leghe a cui l'utente può chiedere di entrare: (elenco, True se è incompleto).
+
+    Contiene solo i nomi. Le richieste già inviate vengono per prime.
+    """
+    requested = set(JoinRequest.objects.filter(user=user).values_list('league_id', flat=True))
+    excluded = Membership.objects.filter(Q(active=True) | Q(historical_only=True), user=user)
+    # Confronto in Python: SQLite ignora le maiuscole solo per le lettere non accentate.
+    wanted = unicodedata.normalize('NFC', ' '.join(text.split())).casefold()
+    found = [
+        {'pk': pk, 'name': name, 'requested': pk in requested}
+        for pk, name in League.objects.exclude(pk__in=excluded.values('league')).values_list('pk', 'name')
+        if wanted in name.casefold()
+    ]
+    found.sort(key=lambda item: (not item['requested'], item['name'].casefold()))
+    return found[:limit], len(found) > limit
+
+
+def pending_requests(league):
+    """Richieste che il gestore della lega può accettare, dalla più vecchia."""
+    return JoinRequest.objects.filter(league=league, user__is_active=True).exclude(
+        user__in=Membership.objects.filter(league=league, historical_only=True).values('user'),
+    ).select_related('user').order_by('created_at', 'pk')
+
+
+def lock_owned_league(member):
+    # Il blocco sulla lega serializza le operazioni ripetute o contemporanee.
+    league = League.objects.select_for_update().filter(pk=member.league_id).first()
+    if league is None:  # eliminata nel frattempo
+        raise PermissionDenied
+    active = lock_active_member(member)
+    if league.owner_id != active.user_id:
+        raise PermissionDenied
+    return league
+
+
+@transaction.atomic
+def request_join(user, league_id):
+    """Chiede di entrare in una lega. Ripetere la richiesta non cambia nulla."""
+    league = League.objects.select_for_update().get(pk=league_id)
+    user = lock_user(user)
+    membership = Membership.objects.filter(league=league, user=user).first()
+    # Un'iscrizione solo storica conserva i pronostici importati e non si riattiva da qui.
+    if membership and membership.historical_only:
+        raise PermissionDenied
+    if membership is None or not membership.active:
+        check_league_limit(user)
+        JoinRequest.objects.get_or_create(league=league, user=user)
+    return league
+
+
+@transaction.atomic
+def accept_request(member, request_id):
+    """Crea o riattiva l'iscrizione alla lega, mai quella alle stagioni.
+
+    Chi era stato rimosso ritrova la stessa iscrizione, con voti e punti.
+    Restituisce il nome dell'account, oppure None se la richiesta non è più in attesa.
+    """
+    league = lock_owned_league(member)
+    request = JoinRequest.objects.select_for_update().filter(pk=request_id, league=league).first()
+    if request is None:
+        return None
+    try:
+        user = lock_user(request.user)
+    except PermissionDenied as exc:
+        raise ValidationError(gettext('Account disattivato: la richiesta non si può accettare.')) from exc
+    membership = Membership.objects.filter(league=league, user=user).first()
+    if membership and membership.historical_only:
+        raise ValidationError(gettext('Account solo storico: la richiesta non si può accettare.'))
+    if not (membership and membership.active) and at_league_limit(user):
+        raise ValidationError(
+            gettext('%(name)s fa già parte di %(limit)s leghe, il massimo per ogni utente. '
+                    'La richiesta resta in attesa.') % {'name': user.username, 'limit': MAX_LEAGUES}
+        )
+    Membership.objects.update_or_create(league=league, user=user, defaults={'active': True})
+    request.delete()
+    return request.user.username
+
+
+@transaction.atomic
+def reject_request(member, request_id):
+    """Cancella la richiesta. Restituisce il nome dell'account, o None se non è più in attesa."""
+    league = lock_owned_league(member)
+    request = JoinRequest.objects.select_for_update().filter(pk=request_id, league=league).first()
+    if request is None:
+        return None
+    request.delete()
+    return request.user.username
+
+
+@transaction.atomic
+def remove_member(member, target_id):
+    """Toglie l'accesso alla lega conservando voti, punti e iscrizioni alle stagioni."""
+    league = lock_owned_league(member)
+    target = Membership.objects.select_for_update().get(pk=target_id, league=league, historical_only=False)
+    if target.user_id == league.owner_id:
+        raise ValidationError(gettext('Il gestore della lega non può rimuovere sé stesso.'))
+    if target.manager:
+        raise ValidationError(
+            gettext('%(name)s gestisce i Gran Premi e non può essere rimosso dalla lega.')
+            % {'name': target.user.username}
+        )
+    if target.active:
+        target.active = False
+        target.save(update_fields=['active'])
+    return target.user.username
+
+
+@transaction.atomic
+def leave_league(member):
+    """Esce dalla lega: stesso effetto della rimozione, voti e punti restano salvati.
+
+    Ripetere l'uscita non cambia nulla.
+    """
+    league = League.objects.select_for_update().filter(pk=member.league_id).first()
+    if league is None:
+        return
+    if not Membership.objects.filter(pk=member.pk, active=True).exists():
+        return
+    member = lock_active_member(member)
+    if league.owner_id == member.user_id:
+        raise ValidationError(gettext('Il gestore non può uscire dalla propria lega: può solo eliminarla.'))
+    if member.manager:
+        raise ValidationError(gettext('Chi gestisce i Gran Premi non può uscire dalla lega.'))
+    member.active = False
+    member.save(update_fields=['active'])
+
+
+def protected_league(league):
+    """Lega da cui dipendono i dati comuni: chi gestisce i GP o ha pubblicato risultati ne fa parte."""
+    return Membership.objects.filter(
+        Q(manager=True) | Q(resultversion__isnull=False), league=league,
+    ).exists()
+
+
+def league_losses(league):
+    """Iscritti e pronostici che l'eliminazione cancella.
+
+    I pronostici a votazione aperta sono esclusi dal conteggio: rivelerebbero chi ha già votato.
+    """
+    now = timezone.now()
+    window = 'session__window__'
+    closed = (
+        Q(session__weekend__season__archived=True) | Q(**{f'{window}closed_at__lte': now})
+        | Q(**{f'{window}closed_at__isnull': True, f'{window}closes_at__lte': now})
+    )
+    return {
+        'members': Membership.objects.filter(
+            league=league, active=True, historical_only=False, user__is_active=True).count(),
+        'predictions': Prediction.objects.filter(closed, member__league=league).count(),
+    }
+
+
+@transaction.atomic
+def delete_league(member, name):
+    """Elimina per sempre la lega con iscrizioni, voti, punti e richieste; i dati comuni restano.
+
+    `name` è il nome riscritto da chi conferma. Se la lega non esiste più non cambia nulla.
+    """
+    league = League.objects.select_for_update().filter(pk=member.league_id).first()
+    if league is None:
+        return
+    # Nessun voto o ricalcolo contemporaneo può aggiungere righe durante la cancellazione.
+    list(Season.objects.select_for_update().order_by('pk'))
+    if lock_active_member(member).user_id != league.owner_id:
+        raise PermissionDenied
+    list(Membership.objects.select_for_update().filter(league=league).order_by('pk'))
+    protected = gettext('Questa lega non si può eliminare: ne dipendono la gestione dei Gran Premi '
+                        'o i risultati ufficiali, comuni a tutte le leghe.')
+    if protected_league(league):
+        raise ValidationError(protected, code='protected')
+    if ' '.join((name or '').split()) != ' '.join(league.name.split()):
+        raise ValidationError(gettext('Il nome non corrisponde: la lega non è stata eliminata.'), code='name')
+    try:
+        league.delete()
+    except ProtectedError as exc:
+        raise ValidationError(protected, code='protected') from exc
 
 
 def lock_open_season(season_id):
@@ -345,35 +625,47 @@ def undo_replacement(member, entry):
     recalculate(weekend)
 
 
-def recalculate(weekend):
-    rule = RULES[weekend.season.scoring_rules]
-    # Le sessioni annullate non danno punti; i piloti non partecipanti nemmeno.
-    official = dict(SessionResult.objects.filter(
+def official_entries(weekend, sessions=None):
+    """Esito ufficiale per posizione. Le sessioni annullate non danno punti; i piloti
+    non partecipanti nemmeno."""
+    results = SessionResult.objects.filter(
         version__session__weekend=weekend, version__official=True,
         version__session__cancelled=False, entry__status=SessionEntry.ACTIVE,
-    ).values_list('slot', 'entry_id'))
-    # Conta solo l'ultima versione salvata prima del limite effettivo della finestra.
-    revisions = counted_revisions().filter(
-        prediction__session__weekend=weekend, prediction__session__cancelled=False,
-    ).select_related('prediction__session').prefetch_related('picks')
+    )
+    if sessions is not None:
+        results = results.filter(version__session_id__in=sessions)
+    return dict(results.values_list('slot', 'entry_id'))
+
+
+def score_revisions(revisions, official, rule):
+    """Punti di ogni pronostico di un weekend: {pk del pronostico: ScoreParts}."""
     pole_hits = set()
-    scores = []
+    scores = {}
     # Valuta prima tutte le pole, anche quando la rettifica riguarda solo la gara.
-    for revision in revisions.order_by('prediction__session__kind'):
+    for revision in sorted(revisions, key=lambda item: item.prediction.session.kind):
         prediction = revision.prediction
         kind = prediction.session.kind
-        if SLOTS[kind][0] not in official:
+        if prediction.session.cancelled or SLOTS[kind][0] not in official:
             continue
         hits = {p.slot for p in revision.picks.all() if official.get(p.slot) == p.entry_id}
         if kind == 'pole' and 'pole' in hits:
             pole_hits.add(prediction.member_id)
-        score = score_session(rule, hits, kind, pole_hit=prediction.member_id in pole_hits)
-        scores.append(SessionScore(
-            prediction=prediction, base=score.base,
-            podium_bonus=score.podium_bonus, combined_bonus=score.combined_bonus,
-        ))
+        scores[prediction.pk] = score_session(rule, hits, kind, pole_hit=prediction.member_id in pole_hits)
+    return scores
+
+
+def recalculate(weekend):
+    # Conta solo l'ultima versione salvata prima del limite effettivo della finestra.
+    revisions = counted_revisions().filter(
+        prediction__session__weekend=weekend, prediction__session__cancelled=False,
+    ).select_related('prediction__session').prefetch_related('picks')
+    scores = score_revisions(revisions, official_entries(weekend), RULES[weekend.season.scoring_rules])
     SessionScore.objects.filter(prediction__session__weekend=weekend).delete()
-    SessionScore.objects.bulk_create(scores)
+    SessionScore.objects.bulk_create([
+        SessionScore(prediction_id=pk, base=score.base, podium_bonus=score.podium_bonus,
+                     combined_bonus=score.combined_bonus)
+        for pk, score in scores.items()
+    ])
 
 
 @transaction.atomic

@@ -1,4 +1,5 @@
 """Collaudo del calendario multistagione in Chromium."""
+import os
 import re
 
 from django.contrib.auth import get_user_model
@@ -34,7 +35,10 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_username', 'ada')
                     page.fill('#id_password', 'monza25')
                     page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
                     page.get_by_role('link', name='Statistiche').click()
+                    # A pagina caricata: il selettore reagisce solo dopo lo script in fondo.
+                    page.wait_for_url('**/dashboard/**')
                     self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2026')
                     with page.expect_navigation():
                         page.locator('#scoring-rule-select').select_option('2025')
@@ -48,6 +52,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
                     self.assertEqual(page.locator('#scoring-rule-select option:checked').inner_text(), '2025')
                     page.get_by_role('link', name='Statistics').click()
+                    page.wait_for_url('**/dashboard/**')
                     self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
                     with page.expect_navigation():
                         page.locator('#season-select').select_option('2025')
@@ -57,6 +62,40 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                         page.locator('#season-select').select_option('2027')
                     self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2026')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    page.close()
+            browser.close()
+
+    def test_three_selectors_keep_their_place_and_switch_league(self):
+        call_command('demo')
+        ada = Membership.objects.get(user__username='ada')
+        second = League.objects.create(name='Una lega dal nome davvero molto lungo per provare il menu', owner=ada.user)
+        Membership.objects.create(user=ada.user, league=second)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for width in (375, 1340):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': 850})
+                    page.goto(self.live_server_url + reverse('login'))
+                    page.fill('#id_username', 'ada')
+                    page.fill('#id_password', 'monza25')
+                    page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(self.live_server_url + '/')
+                    places = set()
+                    for name in ('home', 'standings', 'dashboard', 'my_drivers', 'account'):
+                        page.goto(self.live_server_url + reverse(name))
+                        places.add(tuple(
+                            tuple(round(page.locator(f'#{select}').bounding_box()[side]) for side in ('x', 'y', 'width'))
+                            for select in ('season-select', 'scoring-rule-select', 'league-select')))
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    self.assertEqual(len(places), 1, places)
+                    page.goto(self.live_server_url + reverse('standings') + '?regole=2025')
+                    with page.expect_navigation():
+                        page.locator('#league-select').select_option(str(second.pk))
+                    self.assertIn(second.name, page.locator('.eyebrow').first.text_content())
+                    self.assertEqual(page.locator('#scoring-rule-select').input_value(), '2025')
+                    page.get_by_role('link', name='Gran Premi').click()
+                    page.wait_for_url(self.live_server_url + '/?*')
+                    self.assertEqual(page.locator('#league-select').input_value(), str(second.pk))
                     page.close()
             browser.close()
 
@@ -105,6 +144,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_username', name)
                     page.fill('#id_password', 'Password-test-2027')
                     page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
                     page.get_by_role('link', name=f'Profilo personale di {name}').click()
                     page.wait_for_load_state('load')
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
@@ -193,6 +233,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_username', 'bruno')
                     page.fill('#id_password', 'monaco15')
                     page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
                     page.get_by_role('link', name='Statistiche').click()
                     page.wait_for_load_state('load')
                     point_plot = page.locator('#punti-potenziali [data-potential-panel].potential-points')
@@ -353,6 +394,162 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.close()
             browser.close()
 
+    def test_potential_per_choice_mode(self):
+        call_command('demo')
+        ada = Membership.objects.get(user__username='ada')
+        bruno = Membership.objects.get(user__username='bruno')
+        pole = Session.objects.filter(kind='pole').order_by('weekend__round_no').first()
+        race = Session.objects.filter(kind='race').order_by('weekend__round_no').first()
+
+        def picks(session, **slots):
+            return {slot: str(session.entries.get(driver__code=code).pk) for slot, code in slots.items()}
+
+        qualification = picks(pole, pole='NOR')
+        # ada prende solo la pole di NOR: 5 punti in una scelta, sopra i 7/2 della barra.
+        vote(ada, pole.window, qualification)
+        vote(ada, race.window, picks(race, P1='HAM', P2='LEC', P3='VER'))
+        vote(bruno, race.window, picks(race, P1='VER', P2='LEC', P3='HAM'))
+        for session in (pole, race):
+            close_window(ada, session.window)
+        publish(ada, pole, qualification)
+        publish(ada, race, picks(race, P1='NOR', P2='LEC', P3='VER'))
+        shots = os.environ.get('F1_SHOTS')
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for width in (375, 1340):
+                for user, password in (('ada', 'monza25'), ('bruno', 'monaco15')):
+                    with self.subTest(width=width, user=user):
+                        context = browser.new_context(viewport={'width': width, 'height': 850})
+                        page = context.new_page()
+                        page.goto(self.live_server_url + reverse('login'))
+                        page.fill('#id_username', user)
+                        page.fill('#id_password', password)
+                        page.locator('.login-form button[type=submit]').click()
+                        page.wait_for_url(lambda url: '/login/' not in url)
+                        page.get_by_role('link', name='Statistiche').click()
+                        page.wait_for_load_state('load')
+                        card = page.locator('#punti-potenziali')
+                        self.assertEqual(card.locator('.mode-switch label').all_inner_texts(),
+                                         ['Totali', 'Per scelta', 'Tick'])
+                        panels = {mode: card.locator(f'[data-potential-panel].potential-{mode}')
+                                  for mode in ('points', 'avg', 'ticks')}
+                        card.locator('summary').click()
+                        guide, legend = card.locator('.stat-guide-body'), card.locator('.potential-legend')
+                        for radio, visible, title, note in (
+                            ('punti', 'points', 'Punti potenziali per pilota', 'Somma dei punti base'),
+                            ('tick', 'ticks', 'Tick potenziali per pilota', 'un tick potenziale'),
+                            ('media', 'avg', 'Punti potenziali per scelta', 'possono superare la barra'),
+                        ):
+                            card.locator(f'label[for="vista-potenziale-{radio}"]').click()
+                            self.assertEqual([mode for mode, panel in panels.items() if panel.is_visible()], [visible])
+                            self.assertEqual(card.locator('h2').inner_text(), title)
+                            self.assertIn(note, guide.inner_text())
+                            self.assertEqual('almeno un pronostico chiuso' in guide.inner_text(), visible != 'avg')
+                            self.assertEqual('Media gruppo per scelta' in legend.inner_text(), visible == 'avg')
+                            self.assertEqual(len(legend.locator('li:visible').all()), 3)
+                        plot = panels['avg']
+                        rows = plot.locator('.potential-column').evaluate_all("""columns => columns.map(column => {
+                            const box = name => {
+                                const item = column.querySelector(name);
+                                return item && item.getBoundingClientRect();
+                            };
+                            const track = box('.potential-track'), bar = box('.potential-bar');
+                            const mean = box('.potential-mean'), own = box('.potential-personal');
+                            const value = box('.potential-value');
+                            // Elemento dipinto a metà della barra della squadra.
+                            const inside = [...column.querySelectorAll('rect')].filter(
+                                r => r.getBoundingClientRect().top < bar.top + bar.height / 2).pop();
+                            return {code: column.querySelector('.potential-code').textContent.trim(),
+                                    track: track.height, bar: bar.height, mean: mean && mean.height,
+                                    own: own && bar.bottom - own.y, front: inside && inside.classList[0],
+                                    valueTop: bar.bottom - value.top, valueBottom: bar.bottom - value.bottom};
+                        })""")
+                        self.assertEqual([row['code'] for row in rows][:3], ['VER', 'NOR', 'LEC'])
+                        rows = {row['code']: row for row in rows}
+                        unit = rows['NOR']['track'] / 5  # la scala arriva a 5
+                        for code, bar, mean in (('NOR', 3.5, 5), ('LEC', 3, 3), ('VER', 4, 2), ('HAM', 0, 0)):
+                            self.assertAlmostEqual(rows[code]['bar'], bar * unit, delta=1.5)
+                            self.assertAlmostEqual(rows[code]['mean'], mean * unit, delta=1.5)
+                        # Nulla esce dal riquadro e il numero resta agganciato alla barra del potenziale.
+                        for row in rows.values():
+                            top = max(row['bar'], row['mean'] or 0, row['own'] or 0)
+                            self.assertLessEqual(top, row['track'] + 1.5)
+                            if top > row['bar'] + 1.5:
+                                self.assertLess(row['valueTop'], row['bar'])
+                                self.assertGreater(row['valueBottom'], 0)
+                            else:
+                                self.assertGreaterEqual(row['valueBottom'], row['bar'] - 1.5)
+                        self.assertEqual(rows['NOR']['front'], 'potential-bar')
+                        self.assertIsNone(rows['PIA']['mean'])
+                        self.assertIsNone(rows['PIA']['own'])
+                        if user == 'ada':
+                            self.assertAlmostEqual(rows['NOR']['own'], 5 * unit, delta=1.5)
+                        else:
+                            self.assertIsNone(rows['NOR']['own'])
+                        mine = '5,0 (5/1)' if user == 'ada' else '—'
+                        norris = plot.get_by_role(
+                            'button', name=f'NOR · Norris — Potenziale: 3,5 (7/2) · Media gruppo: 5,0 (5/1) · Tu: {mine}')
+                        norris.scroll_into_view_if_needed()
+                        self.settle(page)
+                        norris.focus()
+                        self.assertEqual(self.tip(page), ('NOR · Norris', [
+                            ['Potenziale', '3,5 (7/2)'], ['Media gruppo', '5,0 (5/1)'], ['Tu', mine]]))
+                        if shots:
+                            page.screenshot(path=f'{shots}/per-scelta-{user}-{width}.png')
+                            norris.blur()
+                            card.screenshot(path=f'{shots}/per-scelta-{user}-{width}-scheda.png')
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                        context.close()
+            browser.close()
+
+    def test_position_charts_follow_the_driver_menu(self):
+        call_command('demo')
+        ada = Membership.objects.get(user__username='ada')
+        bruno = Membership.objects.get(user__username='bruno')
+        race = Session.objects.filter(kind='race').order_by('weekend__round_no').first()
+
+        def picks(**slots):
+            return {slot: str(race.entries.get(driver__code=code).pk) for slot, code in slots.items()}
+
+        vote(ada, race.window, picks(P1='NOR', P2='LEC', P3='VER'))
+        vote(bruno, race.window, picks(P1='LEC', P2='NOR', P3='VER'))
+        close_window(ada, race.window)
+        publish(ada, race, picks(P1='NOR', P2='HAM', P3='LEC'))
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for width in (375, 1340):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={'width': width, 'height': 850})
+                    errors = []
+                    page.on('pageerror', lambda error: errors.append(str(error)))
+                    page.goto(self.live_server_url + reverse('login'))
+                    page.fill('#id_username', 'ada')
+                    page.fill('#id_password', 'monza25')
+                    page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
+                    page.goto(self.live_server_url + reverse('dashboard'))
+                    card, tip = page.locator('#previsto-reale'), page.locator('.plot-tip')
+                    self.assertEqual(card.locator('.diagonal').count(), 2)
+                    page.select_option('#position-driver', 'NOR')
+                    truth, guess = (card.locator(f'[data-chart={name}]') for name in ('truth', 'guess'))
+                    self.assertEqual([truth.locator('.marker').count(), guess.locator('.marker').count()], [2, 2])
+                    truth.locator('.marker.is-group').hover()
+                    self.assertEqual(tip.inner_text().split('\n'),
+                                     ['Gruppo · Arrivato: P1', 'Previsto', '2,0', 'Gare', '1', 'Esatte', '0 su 1 (0%)'])
+                    guess.locator('.marker.is-real').focus()
+                    self.assertEqual(tip.inner_text().split('\n'),
+                                     ['Realtà · Previsto da te: P1', 'Reale', '1,0', 'Gare', '1', 'Esatte', '1 su 1 (100%)'])
+                    # Il menu sostituisce il pilota nei due grafici e nella tabella.
+                    page.select_option('#position-driver', 'HAM')
+                    self.assertFalse(tip.is_visible())
+                    label = truth.locator('.marker.is-own').get_attribute('aria-label')
+                    self.assertIn('Arrivato: P2. Previsto: 4,0', label)
+                    card.locator('.position-values summary').click()
+                    self.assertIn('4,0', card.locator('.position-values table').first.inner_text())
+                    self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                    self.assertEqual(errors, [])
+            browser.close()
+
     def test_cumulative_points_tip(self):
         call_command('demo')
         ada = Membership.objects.get(user__username='ada')
@@ -398,6 +595,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_username', 'bruno')
                     page.fill('#id_password', 'monaco15')
                     page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
                     page.get_by_role('link', name='Statistiche').click()
                     page.wait_for_load_state('load')
                     plot = page.locator('svg[data-plot="cumulati"]')
@@ -537,6 +735,7 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.fill('#id_username', user.username)
                     page.fill('#id_password', 'Password-test-2027')
                     page.locator('.login-form button[type=submit]').click()
+                    page.wait_for_url(lambda url: '/login/' not in url)
                     page.goto(self.live_server_url + reverse('weekend', args=[test_gp.pk]))
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                     choices = {

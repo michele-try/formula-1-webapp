@@ -136,6 +136,8 @@ def import_history(data, passwords):
     ada = m.Membership.objects.create(
         user=User.objects.create_user(MANAGER[0], password=MANAGER[1]), league=league, manager=True,
     )
+    league.owner = ada.user
+    league.save(update_fields=['owner'])
     members = {
         name: m.Membership.objects.create(
             user=User.objects.create_user(name, password=passwords[name]), league=league,

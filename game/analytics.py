@@ -180,11 +180,57 @@ def _potential_chart(pilots, potential, earned, voters, member_pk):
             mean_color=_mean_color(pilot['color']),
             mean=mean, mean_width=100 * mean / scale if mean is not None else None,
             personal=personal, personal_width=100 * personal / scale if personal is not None else None,
+            # Nei totali nessuno supera il potenziale: la barra è sempre la più alta.
+            mean_above=False, exceeded=False, marker=bool(value) and personal is not None,
+            points_note='', mean_note='', personal_note='',
         ))
     return sorted(rows, key=lambda p: (-p['points'], p['surname'].casefold(), p['code']))
 
 
-def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk, rule):
+def _potential_avg_chart(pilots, potential, positions, earned, choices, member_pk):
+    """Modalità «Per scelta»: punti base, senza bonus, per posizione o per scelta.
+
+    Potenziale: punti disponibili / posizioni ufficiali ottenute (0 senza posizioni).
+    Media del gruppo: punti di tutti / scelte valutate di tutti, non media di medie.
+    Tu: i propri punti / le proprie scelte. Senza scelte il valore manca (None), non è 0.
+    earned e choices hanno le stesse chiavi (giocatore, pilota) e le stesse sessioni.
+    """
+    group_points, group_choices = Counter(), Counter()
+    for (_, code), count in choices.items():
+        group_choices[code] += count
+    for (_, code), points in earned.items():
+        group_points[code] += points
+
+    def ratio(points, count):
+        """Valore e dettaglio «punti/conteggio»; None e vuoto senza conteggio."""
+        return (points / count, f' ({points}/{count})') if count else (None, '')
+
+    rows = []
+    for code, pilot in pilots.items():
+        value, note = ratio(potential[code], positions[code])
+        mean, mean_note = ratio(group_points[code], group_choices[code])
+        own = member_pk, code
+        personal, personal_note = ratio(earned[own], choices[own]) if member_pk is not None else (None, '')
+        rows.append(dict(
+            pilot, points=value or 0, points_note=note, mean=mean, mean_note=mean_note,
+            personal=personal, personal_note=personal_note, mean_color=_mean_color(pilot['color']),
+        ))
+    # Chi sceglie il pilota solo nelle posizioni che valgono di più supera il
+    # potenziale medio: la scala comprende tutti e tre i valori.
+    scale = max((value for row in rows for value in (row['points'], row['mean'], row['personal'])
+                 if value is not None), default=0) or 1
+    for row in rows:
+        row['width'] = 100 * row['points'] / scale
+        for field in ('mean', 'personal'):
+            row[f'{field}_width'] = 100 * row[field] / scale if row[field] is not None else None
+        row['mean_above'] = (row['mean'] or 0) > row['points']
+        row['exceeded'] = row['mean_above'] or (row['personal'] or 0) > row['points']
+        # Anche a 0: distingue una scelta senza punti da un pilota mai scelto.
+        row['marker'] = row['personal'] is not None
+    return sorted(rows, key=lambda p: (-p['points'], p['surname'].casefold(), p['code']))
+
+
+def _potential_drivers(season, schedule, results, base, ticks, choices, voters, member_pk, rule):
     """Punti e tick disponibili dai risultati ufficiali, anche senza pronostici."""
     entries = SessionEntry.objects.filter(session__weekend__season=season).select_related(
         'driver', 'team',
@@ -196,7 +242,7 @@ def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk
         # Come negli altri grafici, l'iscrizione più recente determina il colore.
         pilots[code] = _pilot(entry)
 
-    potential, potential_ticks = Counter(), Counter()
+    potential, potential_ticks, positions = Counter(), Counter(), Counter()
     for sessions in schedule.values():
         race = sessions.get('race')
         # Un podio completo rende disponibile il bonus podio e, se presente
@@ -207,6 +253,7 @@ def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk
             for slot, entry_id in results.get(session.pk, {}).items():
                 code = codes[entry_id]
                 potential[code] += rule.points[slot]
+                positions[code] += 1
                 potential_ticks[code] += 1 + complete_podium
 
     rows = [dict(pilot, points=potential[code]) for code, pilot in pilots.items()]
@@ -218,6 +265,7 @@ def _potential_drivers(season, schedule, results, base, ticks, voters, member_pk
         'potential_drivers': bars,
         'potential_scale': max(potential.values(), default=0),
         'potential_points_chart': _potential_chart(pilots, potential, base, voters, member_pk),
+        'potential_avg_chart': _potential_avg_chart(pilots, potential, positions, base, choices, member_pk),
         'potential_ticks_chart': _potential_chart(pilots, potential_ticks, ticks, voters, member_pk),
         'potential_tick_scale': max(potential_ticks.values(), default=0),
         'potential_voter_count': len(voters),
@@ -369,6 +417,80 @@ def _versus_drivers(member_pk, rival_pk, choices, pilots):
          for code in codes),
         key=lambda row: (row['surname'].casefold(), row['code']),
     )
+
+
+def _position_charts(races, results, votes, member_pk):
+    """Posizione vera e prevista di ogni pilota nei podi: 1, 2, 3, oppure 4 se è fuori dal podio.
+
+    truth: per ogni posizione vera, la previsione media del titolare e del gruppo.
+    guess: per ogni previsione del titolare, la posizione vera media e la previsione
+    media del gruppo nelle stesse gare. Il gruppo sono gli altri giocatori: con il
+    titolare dentro, in guess la curva si avvicinerebbe alla bisettrice per costruzione.
+    Contano le gare con podio ufficiale completo corse dal pilota e votate dal giocatore;
+    un pilota non scelto è previsto fuori dal podio. Ogni punto è None senza osservazioni.
+    """
+    places = {slot: i for i, slot in enumerate(SLOTS['race'], 1)}
+    out = len(places) + 1
+    pilots = {}
+    # Per pilota e gara: posizione vera e previsioni {giocatore: posizione}.
+    history = defaultdict(list)
+    predicted = defaultdict(dict)  # gara -> giocatore -> {iscrizione: posizione}
+    for (pk, session_id), revision in votes.items():
+        if session_id in races:
+            picks = predicted[session_id][pk] = {}
+            for pick in revision.picks.all():
+                # Un doppione dello storico vale per la posizione migliore.
+                picks[pick.entry_id] = min(places[pick.slot], picks.get(pick.entry_id, out))
+    entries = SessionEntry.objects.filter(
+        session_id__in=races, status=SessionEntry.ACTIVE,
+    ).select_related('driver', 'team').order_by('session__weekend__round_no', 'pk')
+    for entry in entries:
+        official = results.get(entry.session_id, {})
+        if not places.keys() <= official.keys():
+            continue
+        true = next((place for slot, place in places.items() if official[slot] == entry.pk), out)
+        pilots[entry.driver.code] = _pilot(entry)
+        history[entry.driver.code].append((true, {
+            pk: picks.get(entry.pk, out) for pk, picks in predicted[entry.session_id].items()
+        }))
+
+    def point(races_here, observations):
+        """observations: coppie (valore, esatta). races_here: gare con almeno un'osservazione."""
+        if not observations:
+            return None
+        return dict(y=sum(value for value, _ in observations) / len(observations), races=races_here,
+                    hits=sum(hit for _, hit in observations), votes=len(observations))
+
+    def others(rows):
+        rows = [(true, [place for pk, place in votes_.items() if pk != member_pk]) for true, votes_ in rows]
+        return point(sum(bool(places_) for _, places_ in rows),
+                     [(place, place == true) for true, places_ in rows for place in places_])
+
+    charts = []
+    for code, pilot in pilots.items():
+        rows = history[code]
+        mine = [(true, votes_) for true, votes_ in rows if member_pk in votes_]
+        grid = range(1, out + 1)
+        when_true = {x: [row for row in rows if row[0] == x] for x in grid}
+        when_guess = {x: [row for row in mine if row[1][member_pk] == x] for x in grid}
+        charts.append(dict(
+            code=code, surname=pilot['surname'],
+            picks=sum(len(when_guess[x]) for x in places.values()),
+            podiums=sum(len(when_true[x]) for x in places.values()),
+            truth=dict(
+                own=[point(len(own), [(row[1][member_pk], row[1][member_pk] == x) for row in own])
+                     for x in grid for own in [[row for row in when_true[x] if member_pk in row[1]]]],
+                group=[others(when_true[x]) for x in grid],
+            ),
+            guess=dict(
+                real=[point(len(when_guess[x]), [(row[0], row[0] == x) for row in when_guess[x]]) for x in grid],
+                group=[others(when_guess[x]) for x in grid],
+            ),
+        ))
+    # All'apertura il pilota messo più spesso sul podio, poi quello con più podi veri.
+    first = min(charts, key=lambda p: (-p['picks'], -p['podiums'], p['surname'].casefold()), default=None)
+    charts.sort(key=lambda p: (p['surname'].casefold(), p['code']))
+    return {'position_charts': charts, 'position_default': first['code'] if first else ''}
 
 
 def report(member, season, versus=None, scoring_rules=None):
@@ -578,8 +700,11 @@ def report(member, season, versus=None, scoring_rules=None):
         'pending': len(closed) - len(cancelled) - len(results), 'official_count': len(results),
         'cancelled_count': len(cancelled),
         **_drivers(players, choices, base, bonuses, pilots, ticks),
-        **_potential_drivers(season, schedule, results, base, ticks, voters,
+        **_potential_drivers(season, schedule, results, base, ticks, choices, voters,
                              member.pk if season_participant else None, rule),
+        **_position_charts(
+            {sid for sid, session in closed.items() if session.kind == 'race' and sid in results},
+            results, votes, member.pk),
         'voted': member.pk in voters,
         **_plots(players, rounds, submissions, voters),
     }

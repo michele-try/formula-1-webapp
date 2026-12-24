@@ -261,7 +261,10 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
 .vs-values .vs-other dd, .vs-values .vs-me dd { color: var(--ink) }
 
 /* Istogramma verticale del potenziale e dei risultati, una colonna per pilota. */
+/* Totali, Per scelta e Tick; .potential-sums vale per Totali e Tick. */
 #punti-potenziali:has(#vista-potenziale-tick:checked) .potential-points,
+#punti-potenziali:has(#vista-potenziale-media:checked) :is(.potential-points, .potential-sums),
+#punti-potenziali:not(:has(#vista-potenziale-media:checked)) .potential-avg,
 #punti-potenziali:not(:has(#vista-potenziale-tick:checked)) .potential-ticks { display: none; }
 .potential-legend {
   display: flex;
@@ -335,6 +338,15 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
   font-size: .85rem;
   color: var(--ink);
 }
+/* Media o valore personale sopra il potenziale: il numero resta agganciato alla
+   propria barra, appena sotto il bordo, senza coprire ciò che la supera. */
+.potential-value-inside {
+  transform: translate(-50%, calc(100% + .25rem));
+  padding: 0 .15rem;
+  border-radius: 3px;
+  background: white;
+  line-height: 1.2;
+}
 .potential-code {
   align-self: center;
   margin-top: .45rem;
@@ -394,3 +406,33 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
   background: var(--tip);
   box-shadow: 0 0 0 1px var(--tip);
 }
+
+/* Previsto e reale: due grafici quadrati con un solo menu del pilota. */
+.position-pick { display: flex; align-items: center; gap: .6rem; margin: .5rem 0 1rem; font-size: .9rem }
+.position-pick label { color: var(--muted); font-weight: 600 }
+.position-pick select { width: min(16rem, 100%); min-height: 2.5rem; padding: .35rem 32px .35rem .6rem }
+.position-pick[hidden], .position-plots[hidden] { display: none }
+.position-values { margin-top: 1rem }
+.position-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem }
+.position-plots figure { margin: 0; min-width: 0 }
+.position-plots figcaption { font-weight: 700; margin-bottom: .3rem }
+.position-key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; list-style: none; margin: 0 0 .4rem; padding: 0; color: var(--muted); font-size: .85rem }
+.position-key li { display: flex; align-items: center; gap: .4rem }
+.position-key li::before { content: ""; width: 1.4rem; border-top: 3px solid var(--series) }
+.is-own { --series: var(--accent) }
+.is-real { --series: #0b8462 }
+.is-group { --series: #1d4fa8 }
+.position-key .is-group::before { border-top-style: dashed }
+.position-key .is-diagonal::before { border-top: 1.5px dotted var(--muted) }
+.position-canvas svg { display: block; width: 100%; overflow: visible; touch-action: pan-y }
+.position-canvas text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+.position-canvas .grid { stroke: var(--line) }
+.position-canvas .diagonal { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round }
+.position-canvas .curve { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round }
+.position-canvas .curve.is-group { stroke-dasharray: 6 4 }
+.position-canvas .marker { fill: var(--series); fill-opacity: .75; stroke: white; stroke-width: 2; cursor: pointer }
+/* Il gruppo è un anello: a valori uguali lascia vedere l'altro cerchio. */
+.position-canvas .marker.is-group { fill: white; fill-opacity: .35; stroke: var(--series); stroke-width: 2.5 }
+.position-canvas .marker:focus { outline: none }
+.position-canvas .marker:focus-visible, .position-canvas .marker.active { stroke: var(--ink); stroke-width: 3 }
+@media (max-width: 820px) { .position-plots { grid-template-columns: minmax(0, 1fr) } }

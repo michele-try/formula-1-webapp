@@ -1,5 +1,17 @@
 # Stato corrente
 
+## 24 dicembre 2026 · Previsto e reale, uscita ed eliminazione delle leghe
+
+Due grafici per pilota in Statistiche; uscita, eliminazione e menu «Gestione leghe» in Il mio account. Nessuna migrazione. [Rapporto di stato](docs/status_report.md).
+
+## 24 dicembre 2026 · Più leghe e tre selettori comuni
+
+Creazione, ricerca, richiesta di ingresso e rinomina delle leghe da Il mio account, massimo 5 per utente, voti separati per lega. Selettori stagione, regole e lega in ogni pagina; le regole valgono anche nei Gran Premi. Nessuna migrazione. [Rapporto di stato](docs/status_report.md).
+
+## 24 dicembre 2026 · Gestore della lega, regole per stagione e potenziale per scelta
+
+Michele gestisce gli iscritti alla lega da Il mio account; ada resta gestore dei Gran Premi. Riquadro delle regole e punti seguono la stagione. Istogramma del potenziale con Totali, Per scelta e Tick. Migrazione 0010. [Rapporto di stato](docs/status_report.md).
+
 ## 23 dicembre 2026 · Menu piloti, confronto e chiusura di prova
 
 Menu piloti con colore squadra e cognome in grassetto anche in `compile_test`; confronto della precisione sempre rosso (tu) e blu tratteggiato (avversario); pulsante di Ada «Chiudi tra 1 minuto» nelle stagioni di prova. [Rapporto di stato](docs/status_report.md).

@@ -1,0 +1,10 @@
+{% extends 'game/base.html' %}
+{% load i18n %}
+{% block title %}{% translate 'Entra in una lega' %} · {% translate 'F1 tra amici' %}{% endblock %}
+{% block content %}
+  <section class="card join-league" aria-labelledby="join-league-heading">
+    <h1 id="join-league-heading">{% translate 'Entra in una lega' %}</h1>
+    <p>{% translate 'Il tuo account non fa parte di alcuna lega. Cercane una e chiedi di entrare: quando il suo gestore accetta, ricarica questa pagina.' %}</p>
+    {% include 'game/league_search.html' %}
+  </section>
+{% endblock %}

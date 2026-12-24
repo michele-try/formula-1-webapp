@@ -1,4 +1,5 @@
 from functools import partial, wraps
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -8,6 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
@@ -17,9 +19,10 @@ from django.views.i18n import set_language
 from . import services
 from .circuits import flag_svg, track_for
 from .models import (
-    Driver, League, Membership, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry, SessionResult, Team,
+    Driver, Membership, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry, SessionResult, Team,
     Weekend,
 )
+from .scoring import RULES
 
 
 def language_switch(request):
@@ -39,11 +42,68 @@ def change_language(request):
 
 
 def active_members():
-    # L'MVP utilizza sempre il primo gruppo, indipendentemente dall'account.
-    default_group = League.objects.order_by('pk').values('pk')[:1]
     return Membership.objects.filter(
-        league_id=default_group, active=True, user__is_active=True, historical_only=False,
+        active=True, user__is_active=True, historical_only=False,
     ).select_related('league', 'user')
+
+
+def current_member(request):
+    """Iscrizione dell'utente nella lega scelta, o None se non fa parte di alcuna lega.
+
+    La lega arriva dal selettore (GET) o dal modulo inviato (POST), così due schede
+    aperte su leghe diverse non si confondono; altrimenti vale l'ultima scelta della
+    sessione, poi la lega più vecchia. Una lega altrui equivale a una inesistente.
+    """
+    own = list(active_members().filter(user=request.user).order_by('league_id'))
+    request.league_members = sorted(own, key=lambda item: item.league.name.casefold())
+    if not own:
+        return None
+    by_league = {str(item.league_id): item for item in own}
+    data = request.POST if request.method == 'POST' else request.GET
+    chosen = data.get('lega')
+    if chosen is None:
+        return by_league.get(str(request.session.get('lega')), own[0])
+    if chosen not in by_league:
+        if request.method == 'POST':
+            raise PermissionDenied
+        raise Http404
+    member = by_league[chosen]
+    if request.session.get('lega') != member.league_id:
+        request.session['lega'] = member.league_id
+    return member
+
+
+def selector_context(request, member, season, weekend=None):
+    """Stagione, regole e lega: gli stessi tre selettori in ogni pagina."""
+    context = {
+        'seasons': list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk')),
+        'league_options': [item.league for item in request.league_members],
+        'filter_action': reverse('weekend', args=[weekend.pk]) if weekend else request.path,
+        'nav_query': '', 'gp_query': '',
+    }
+    # Con più leghe i collegamenti dichiarano la propria, come i moduli.
+    league = {'lega': member.league_id} if len(request.league_members) > 1 else {}
+    if league:
+        context['nav_query'] = '?' + urlencode(league)
+    if season is None:
+        return context
+    posted = request.method == 'POST'
+    code = (request.POST if posted else request.GET).get('regole', season.scoring_rules)
+    if code not in RULES:
+        if not posted:
+            raise Http404
+        code = season.scoring_rules
+    alternative = code != season.scoring_rules
+    context.update({
+        'scoring_rule': RULES[code],
+        'scoring_rule_code': code,
+        'scoring_rule_options': sorted(RULES),
+        'scoring_alternative': alternative,
+    })
+    filters = {**({'regole': code} if alternative else {}), **league}
+    context['nav_query'] = '?' + urlencode({'stagione': season.selector, **filters})
+    context['gp_query'] = '?' + urlencode(filters) if filters else ''
+    return context
 
 
 def enrollment_status(member, season):
@@ -60,8 +120,25 @@ def enrollment_status(member, season):
 class LeagueLoginForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
-        if not active_members().filter(user=user).exists():
+        # Un account senza iscrizione entra solo per chiedere l'accesso a una lega.
+        if services.is_historical_account(user):
             raise self.get_invalid_login_error()
+
+
+def league_search(request):
+    """Ricerca delle leghe a cui chiedere di entrare: mostra soltanto i nomi."""
+    text = ' '.join(request.GET.get('cerca', '').split())
+    results, cut = services.search_leagues(request.user, text)
+    return {'search_text': text, 'search_results': results, 'search_cut': cut}
+
+
+def join_page(request):
+    """Unica pagina per chi non è in una lega: nomi delle leghe, nessun dato di iscritti o stagioni."""
+    if services.is_historical_account(request.user):
+        raise PermissionDenied
+    return render(request, 'game/join_league.html', {
+        **league_search(request), 'search_action': reverse('home'),
+    }, status=403)
 
 
 def league_required(view=None, *, allow_missing_season=False):
@@ -72,8 +149,10 @@ def league_required(view=None, *, allow_missing_season=False):
     @login_required
     @wraps(view)
     def protected(request, *args, **kwargs):
-        member = active_members().filter(user=request.user).first()
+        member = current_member(request)
         if member is None:
+            if request.method in ('GET', 'HEAD'):
+                return join_page(request)
             raise PermissionDenied
         season = Season.objects.filter(archived=False).order_by(F('year').desc(nulls_last=True), 'pk').first()
         if request.method in ('GET', 'HEAD'):
@@ -119,8 +198,10 @@ def calendar(member, season, weekend_id=None):
     return {'member': member, 'season': season, 'weekends': weekends, 'weekend': current}
 
 
-def voting_windows(member, weekend, pending_window=None, data=None):
+def voting_windows(member, weekend, pending_window=None, data=None, scoring_code=None):
     now = timezone.now()
+    default_code = weekend.season.scoring_rules
+    rule = RULES[scoring_code or default_code]
     sessions = weekend.sessions.all()
     archived = weekend.season.archived
     can_vote = not archived and enrollment_status(member, weekend.season) in ('manager', 'active')
@@ -155,13 +236,21 @@ def voting_windows(member, weekend, pending_window=None, data=None):
     revisions = services.counted_revisions().filter(
         Q(prediction__member=member) | Q(prediction__session_id__in=closed),
         prediction__session__weekend=weekend, prediction__member__in=members,
-    ).select_related('prediction__sessionscore').prefetch_related('picks')
+    ).select_related('prediction__sessionscore', 'prediction__session').prefetch_related('picks')
     votes = {
         (r.prediction.session_id, r.prediction.member_id): r for r in revisions
     }
     official = dict(SessionResult.objects.filter(
         version__session_id__in=closed, version__official=True,
     ).values_list('slot', 'entry_id'))
+    # Con regole diverse da quelle della stagione i punti si ricalcolano in lettura,
+    # dalle sole sessioni chiuse; quelli ufficiali registrati non cambiano.
+    simulated = None
+    if scoring_code not in (None, default_code):
+        simulated = services.score_revisions(
+            [r for r in revisions if r.prediction.session_id in closed],
+            services.official_entries(weekend, closed), rule,
+        )
     official_sessions = set(ResultVersion.objects.filter(
         session__weekend=weekend, official=True,
     ).values_list('session_id', flat=True)) if member.manager else set()
@@ -192,7 +281,8 @@ def voting_windows(member, weekend, pending_window=None, data=None):
             if revision:
                 picks = {p.slot: by_id[p.entry_id] for p in revision.picks.all()}
                 if published:
-                    points = getattr(revision.prediction, 'sessionscore', None)
+                    points = (simulated.get(revision.prediction_id) if simulated is not None
+                              else getattr(revision.prediction, 'sessionscore', None))
             if player.pk == member.pk:
                 personal = picks
                 submitted_at = revision.submitted_at if revision else None
@@ -226,7 +316,8 @@ def voting_windows(member, weekend, pending_window=None, data=None):
             if pending_window == window.pk and group['is_open'] and can_vote:
                 selected = next((e.pk for e in entries if str(e.pk) == data.get(slot)), None)
             fields.append({
-                'slot': slot, 'entries': entries, 'selected': selected, 'pick': pick,
+                'slot': slot, 'points': rule.points[slot],
+                'entries': entries, 'selected': selected, 'pick': pick,
                 'official': official.get(slot), 'result': by_id.get(official.get(slot)),
             })
         item = {
@@ -328,17 +419,20 @@ def league_table(windows, member=None):
 
 
 def render_weekend(request, member, season, weekend_id, *, status=200, pending_window=None):
-    seasons = list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk'))
     if season is None:
         if weekend_id is not None:
             raise Http404
-        return render(request, 'game/no_weekend.html', {'member': member, 'seasons': seasons})
+        return render(request, 'game/no_weekend.html', {
+            'member': member, **selector_context(request, member, season),
+        })
     context = calendar(member, season, weekend_id)
-    context['seasons'] = seasons
+    context.update(selector_context(request, member, season, context['weekend']))
     context['enrollment_status'] = enrollment_status(member, season)
     if context['weekend'] is None:
         return render(request, 'game/no_weekend.html', context)
-    context['windows'] = voting_windows(member, context['weekend'], pending_window, request.POST)
+    context['windows'] = voting_windows(
+        member, context['weekend'], pending_window, request.POST, context['scoring_rule_code'],
+    )
     context['league'] = league_table(context['windows'], member)
     context['track'] = track_for(context['weekend'])
     if member.manager and not season.archived:
@@ -448,33 +542,25 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
             pending_window=window_id if action == 'vote' else None,
         )
     messages.success(request, success)
-    return redirect('weekend', weekend_id=session.weekend_id)
+    target = reverse('weekend', args=[session.weekend_id])
+    code = request.POST.get('regole')
+    if code in RULES and code != season.scoring_rules:
+        target += '?' + urlencode({'regole': code})
+    return redirect(target)
 
 
 def render_report(request, member, season, template):
     from .analytics import report
-    from .scoring import RULES
 
-    seasons = list(Season.objects.order_by(F('year').desc(nulls_last=True), 'pk'))
-    scoring_code = request.GET.get('regole', season.scoring_rules)
-    if scoring_code not in RULES:
-        raise Http404
-    scoring_rule = RULES[scoring_code]
     context = {
-        'member': member, 'season': season, 'seasons': seasons,
+        'member': member, 'season': season, **selector_context(request, member, season),
         'enrollment_status': enrollment_status(member, season),
     }
     # ?versus=<pk>: confronto di precisione, validato in analytics.report.
     context.update(report(
-        member, season, versus=request.GET.get('versus'), scoring_rules=scoring_code,
+        member, season, versus=request.GET.get('versus'), scoring_rules=context['scoring_rule_code'],
     ))
-    context.update({
-        'scoring_rule': scoring_rule,
-        'scoring_rule_code': scoring_code,
-        'scoring_rule_options': sorted(RULES),
-        'scoring_alternative': scoring_code != season.scoring_rules,
-        'podium_share': scoring_rule.podium_bonus // 3,
-    })
+    context['podium_share'] = context['scoring_rule'].podium_bonus // 3
     return render(request, template, context)
 
 

@@ -94,5 +94,8 @@ class EnrollmentIntegrationTests(WeekendTestCase):
         outsider = Membership.objects.create(user=get_user_model().objects.create_user('Estraneo'),
                                              league=League.objects.create(name='Altra lega'))
         self.client.force_login(outsider.user)
-        self.assertEqual(self.client.post(self.enrollment_url(), {'azione': 'iscrivi'}).status_code, 403)
+        # Chi è in un'altra lega non può iscriversi per conto di questa.
+        self.assertEqual(self.client.post(self.enrollment_url(), {
+            'azione': 'iscrivi', 'lega': self.ada.league_id,
+        }).status_code, 403)
         self.assertFalse(SeasonMembership.objects.filter(member=outsider).exists())

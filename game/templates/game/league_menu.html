@@ -1,0 +1,65 @@
+{% load i18n %}
+{# Tutta la gestione delle leghe: elenco, ricerca e creazione. Funziona anche senza JavaScript. #}
+<details class="card account-section league-menu" id="gestione-leghe"{% if menu_open %} open{% endif %}>
+  <summary>
+    <h2>{% translate 'Gestione leghe' %}</h2>
+    {% if pending_total %}<span class="league-badge league-pending">{% blocktranslate count total=pending_total %}{{ total }} richiesta in attesa{% plural %}{{ total }} richieste in attesa{% endblocktranslate %}</span>{% endif %}
+  </summary>
+  <section class="league-group" aria-labelledby="account-leagues-heading">
+    <h3 id="account-leagues-heading">{% translate 'Le tue leghe' %} ({% blocktranslate with count=leagues|length %}{{ count }} di {{ max_leagues }}{% endblocktranslate %})</h3>
+    <p>{% translate 'Ogni lega ha voti, classifiche e statistiche separati.' %}</p>
+    <ul class="enrollment-list">
+      {% for item in leagues %}
+        <li class="enrollment-row">
+          <div class="league-person">
+            <strong>{{ item.league.name }}</strong>
+            {% if item.current %}<span class="league-badge league-current">{% translate 'Selezionata' %}</span>{% endif %}
+            {% if item.owned %}<span class="league-badge">{% translate 'Gestore della lega' %}</span>
+              <p class="enrollment-status">{% translate 'Richieste in attesa' %}: <strong>{{ item.pending }}</strong></p>
+            {% elif item.member.manager %}<span class="league-badge">{% translate 'Gestore dei Gran Premi' %}</span>
+              <p class="enrollment-status">{% translate 'Chi gestisce i Gran Premi non può uscire dalla lega.' %}</p>{% endif %}
+          </div>
+          <div class="league-actions">
+            {% if not item.current %}<a class="button-link secondary" href="{% url 'account' %}{{ item.switch_query }}">{% translate 'Passa a questa lega' %}<span class="sr-only">: {{ item.league.name }}</span></a>{% endif %}
+            {% if item.owned %}<a class="button-link" href="{% url 'league_manage' %}{{ item.query }}">{% translate 'Gestisci' %}<span class="sr-only"> {{ item.league.name }}</span></a>{% endif %}
+            {% if item.owned and not item.protected %}<a class="button-link secondary league-delete" href="{% url 'league_manage' %}{{ item.query }}#elimina-lega">{% translate 'Elimina' %}<span class="sr-only"> {{ item.league.name }}</span></a>{% endif %}
+          </div>
+          {% if not item.owned and not item.member.manager %}
+            <details class="league-remove">
+              <summary>{% translate 'Esci dalla lega' %}<span class="sr-only"> {{ item.league.name }}</span></summary>
+              <form method="post" action="{% url 'league_leave' %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+                {% csrf_token %}{% include 'game/form_context.html' with member=item.member %}
+                <p>{% translate 'Perderai subito l’accesso. Voti e punti restano salvati e tornano se il gestore ti accetta di nuovo.' %}{% if leagues|length == 1 %} {% translate 'È la tua unica lega: dopo potrai solo chiedere di entrare in un’altra.' %}{% endif %}</p>
+                <button type="submit">{% translate 'Conferma uscita' %}<span class="sr-only"> {{ item.league.name }}</span></button>
+              </form>
+            </details>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if league_limit %}
+      <p class="muted">{% blocktranslate %}Hai raggiunto il massimo di {{ max_leagues }} leghe: non puoi crearne altre né chiedere di entrare in una nuova.{% endblocktranslate %}</p>
+    {% endif %}
+  </section>
+  {% if not league_limit %}
+  <section class="league-group" id="cerca-lega" aria-labelledby="account-search-heading">
+    <h3 id="account-search-heading">{% translate 'Cerca una lega' %}</h3>
+    <p>{% translate 'Invia una richiesta: vedrai la lega quando il suo gestore ti accetta.' %}</p>
+    {% include 'game/league_search.html' %}
+  </section>
+  <section class="league-group" aria-labelledby="account-create-heading">
+    <h3 id="account-create-heading">{% translate 'Crea una lega' %}</h3>
+    <p>{% translate 'Ne sarai il gestore: accetterai le richieste di chi vuole entrare.' %}</p>
+    <form class="league-form" method="post">
+      {% csrf_token %}{% include 'game/form_context.html' %}
+      <input type="hidden" name="azione" value="crea-lega">
+      <label for="new-league-name">{% translate 'Nome della nuova lega' %}</label>
+      <div class="league-field">
+        <input type="text" id="new-league-name" name="nome" value="{{ new_league_name }}" maxlength="60" required autocomplete="off"{% if create_error %} aria-invalid="true" aria-describedby="new-league-error" autofocus{% endif %}>
+        <button type="submit">{% translate 'Crea la lega' %}</button>
+      </div>
+      {% if create_error %}<p class="field-error" id="new-league-error" role="alert">{{ create_error }}</p>{% endif %}
+    </form>
+  </section>
+  {% endif %}
+</details>

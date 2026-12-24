@@ -12,6 +12,16 @@ class ScoringRules:
     combined_pole_bonus: int = 2
     combined_race_bonus: int = 1
 
+    @property
+    def perfect_podium(self):
+        """Punti di un podio esatto, bonus compreso."""
+        return sum(self.points[slot] for slot in ('P1', 'P2', 'P3')) + self.podium_bonus
+
+    @property
+    def perfect_weekend(self):
+        """Punti di pole e podio esatti nello stesso weekend."""
+        return self.points['pole'] + self.perfect_podium + self.combined_bonus
+
 
 RULES = MappingProxyType({
     '2025': ScoringRules(MappingProxyType({'pole': 5, 'P1': 4, 'P2': 2, 'P3': 1}), 3),

@@ -417,7 +417,7 @@ def prepare_database(db):
     if reason:
         raise SystemExit(f'Database rifiutato: {reason}.')
     call_command('migrate', interactive=False, verbosity=0)
-    members = active_members().count()
+    members = active_members().values('user').distinct().count()  # chi è in più leghe conta una volta
     connections.close_all()
     return members
 

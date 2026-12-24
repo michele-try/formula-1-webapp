@@ -1,6 +1,6 @@
 # Dashboard della lega · MVP
 
-La prima versione mostra grafici fissi per un solo gruppo privato predefinito. Il server verifica l’iscrizione prima di leggere i dati. Aggregati e cache escludono le scelte degli altri utenti fino alla chiusura del relativo pronostico. Il supporto a più gruppi è rinviato.
+La prima versione mostra grafici fissi per la lega selezionata. Il server verifica l’iscrizione prima di leggere i dati. Aggregati e cache escludono le scelte degli altri utenti fino alla chiusura del relativo pronostico.
 
 ## Cosa mostrare
 
@@ -10,7 +10,7 @@ La prima versione mostra grafici fissi per un solo gruppo privato predefinito. I
 | Dove indovino di più? | Quattro barre personali per pole Q3, P1, P2 e P3. Precisione = centri esatti / pronostici valutabili. Mostrare anche la frazione e la partecipazione, per esempio 4/10 centri (40%) e 10/12 occasioni giocate. Senza pronostici valutabili mostrare «nessun dato». |
 | Quali piloti scegliamo di più? | Barre ordinate per numero di scelte. Un pilota scelto per pole e P1 riceve due voti. Vale solo l’ultima versione accettata di ogni pronostico. |
 | Quali piloti ci hanno fatto guadagnare di più? | Barre ordinate per punti di gioco attribuiti a ciascun pilota, sommati tra gli iscritti alla lega. |
-| Quanto offriva ciascun pilota e come mi confronto con il gruppo? | Istogramma verticale con modalità Punti/Tick, in ordine decrescente di potenziale. La barra nel colore della squadra indica il potenziale, la sovrapposizione della stessa larghezza, in una tonalità vicina ma distinta del colore squadra (tinta leggermente ruotata verso il blu-viola e più scura; più chiara solo se la squadra è già molto scura), la media del gruppo e la tacca orizzontale nera il valore personale. Mostrare le sigle dei piloti. |
+| Quanto offriva ciascun pilota e come mi confronto con il gruppo? | Istogramma verticale con modalità Totali, Per scelta e Tick, in ordine decrescente di potenziale. La barra nel colore della squadra indica il potenziale, la sovrapposizione della stessa larghezza, in una tonalità vicina ma distinta del colore squadra (tinta leggermente ruotata verso il blu-viola e più scura; più chiara solo se la squadra è già molto scura), la media del gruppo e la tacca orizzontale nera il valore personale. Mostrare le sigle dei piloti. |
 | Quale pilota è il migliore amico di ciascuno? | Una riga per giocatore: il pilota che gli ha attribuito più punti. Spareggio: più scelte, poi cognome in ordine alfabetico. Posizioni condivise a pari punti e numero di scelte indicato. |
 | Quanto ho guadagnato con ciascun pilota? | Tabella «Migliori amici» nella pagina personale «I miei piloti», visibile solo al titolare: per pilota scelte, punti base, bonus attribuiti e totale, solo su sessioni chiuse con esito ufficiale. La somma coincide con il totale in classifica. |
 | Quanti punti base o tick ho perso per pilota? | Seconda tabella personale con selettore Punti/Tick. Sottrarre i punti base o i tick effettivamente ottenuti dal rispettivo potenziale. Mostrare solo le differenze positive, in ordine decrescente. |
@@ -44,7 +44,27 @@ Per ogni pilota sommare i punti base delle posizioni ufficiali nelle sessioni ch
 
 La modalità Tick usa la definizione dell’Hit rate. Un risultato esatto offre un tick, più un solo tick bonus quando sarebbe possibile ottenere il relativo bonus. Un podio ufficiale completo offre due tick per ciascuna posizione; la pole offre due tick se anche il podio completo è ufficiale, altrimenti uno. I tick persi sono i tick potenziali meno i tick effettivamente ottenuti dal titolare. In entrambe le modalità della tabella personale mostrare solo i piloti con perdita positiva, ordinati per perdita decrescente e cognome. I totali si riferiscono a tutti i piloti della stagione, inclusi quelli nascosti perché con perdita nulla. I punti di gioco e i bonus conservano la ripartizione approvata.
 
-Nell’istogramma, entrambe le modalità mostrano tre valori sulla stessa scala, definita dal massimo potenziale della metrica visualizzata. La media del gruppo è la somma dei punti base o tick ottenuti per quel pilota, divisa per il numero di giocatori della lega con almeno un pronostico chiuso nella stagione, compresi quelli che non hanno ottenuto niente con il pilota. Senza giocatori in questo insieme la media è assente. Il valore personale è quello del titolare collegato e usa la stessa metrica. Le altezze e la posizione della tacca usano la media prima dell’arrotondamento; i valori mostrati della media sono arrotondati a una cifra decimale. Esempio: 85 punti potenziali, media 28,7 (258/9) e 30 punti base personali.
+Nell’istogramma, le modalità Totali e Tick mostrano tre valori sulla stessa scala, definita dal massimo potenziale della metrica visualizzata. La media del gruppo è la somma dei punti base o tick ottenuti per quel pilota, divisa per il numero di giocatori della lega con almeno un pronostico chiuso nella stagione, compresi quelli che non hanno ottenuto niente con il pilota. Senza giocatori in questo insieme la media è assente. Il valore personale è quello del titolare collegato e usa la stessa metrica. Le altezze e la posizione della tacca usano la media prima dell’arrotondamento; i valori mostrati della media sono arrotondati a una cifra decimale. Esempio: 85 punti potenziali, media 28,7 (258/9) e 30 punti base personali.
+
+La modalità Per scelta dell’istogramma usa i soli punti base, con il regolamento selezionato. Per il pilota $d$ siano $P_d$ i punti potenziali, $T_d$ le posizioni ufficiali ottenute (pole, P1, P2, P3), $B_{i,d}$ i punti guadagnati dal giocatore $i$ e $N_{i,d}$ le sue scelte valutate:
+
+$$\text{potenziale}_d = \frac{P_d}{T_d} \qquad \text{media gruppo}_d = \frac{\sum_i B_{i,d}}{\sum_i N_{i,d}} \qquad \text{tu}_d = \frac{B_{tu,d}}{N_{tu,d}}$$
+
+Con $T_d = 0$ il potenziale è 0. Un pilota mai scelto non ha valore («—»), diverso da zero. La media del gruppo e il valore personale possono superare il potenziale, per esempio scegliendo il pilota solo quando fa la pole: la scala parte dal massimo dei tre valori. Esempio: 14 punti in 4 posizioni valgono 3,5; 10 punti in 5 scelte valgono 2,0. La tabella personale dei punti persi conserva le sole modalità Punti e Tick.
+
+## Previsto e reale per pilota
+
+Due grafici con lo stesso menu del pilota. Contano solo i podi chiusi, non annullati e con risultato ufficiale, della stagione e della lega selezionate, in cui il pilota ha corso. La pole è esclusa. Per la gara $r$, $t_r$ è la posizione vera e $p_{i,r}$ quella prevista dal giocatore $i$: valgono 1, 2, 3, oppure 4 («4+») fuori dal podio. $R_i$ sono le gare votate da $i$. Il gruppo $G$ sono gli altri giocatori, senza il titolare.
+
+Quando è arrivato (x = posizione vera):
+
+$$y_{tu}(x)=\operatorname{media}\{p_{tu,r} : r\in R_{tu},\ t_r=x\} \qquad y_{gruppo}(x)=\operatorname{media}\{p_{i,r} : i\in G,\ r\in R_i,\ t_r=x\}$$
+
+Quando lo avevi messo (x = previsione del titolare):
+
+$$y_{realtà}(x)=\operatorname{media}\{t_r : r\in R_{tu},\ p_{tu,r}=x\} \qquad y_{gruppo}(x)=\operatorname{media}\{p_{i,r} : i\in G,\ r\in R_i\cap R_{tu},\ p_{tu,r}=x\}$$
+
+L'area dei cerchi è proporzionale al numero di gare con almeno un'osservazione, con la stessa scala nei due grafici. «Esatte» conta le previsioni uguali alla posizione vera. Un valore mai osservato non ha punto. La curva è una cubica monotona: passa per i punti e non crea massimi o minimi nuovi. La diagonale è la previsione perfetta. Agli estremi 1 e 4+ l'errore è possibile in una sola direzione, quindi le medie tendono verso il centro anche senza un'abitudine sbagliata.
 
 ## Anticipo del voto
 

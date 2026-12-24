@@ -20,6 +20,9 @@ class Command(BaseCommand):
         league = League.objects.create(name='Tra amici')
         for name, password in [('ada', 'monza25'), ('bruno', 'monaco15')]:
             user = get_user_model().objects.create_user(name, password=password)
+            if name == 'ada':
+                league.owner = user
+                league.save(update_fields=['owner'])
             Membership.objects.create(user=user, league=league, manager=name == 'ada')
         season = Season.objects.create(year=2027)
         SeasonMembership.objects.bulk_create([

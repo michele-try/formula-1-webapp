@@ -108,6 +108,12 @@ Per aggiungere un nuovo amico o abilitare un iscritto dello storico, sostituisci
 poetry run python manage.py giocatori --settings=config.settings_tunnel aggiungi AMICO
 ```
 
+Per creare soltanto l'account e lasciare che sia il gestore della lega ad accettare la richiesta dal sito, aggiungi `--in-attesa`. Il gestore della lega (chi accetta e rimuove gli iscritti, da Il mio account) è il primo iscritto; per cambiarlo:
+
+```bash
+poetry run python manage.py giocatori --settings=config.settings_tunnel proprietario AMICO
+```
+
 La password iniziale generata viene mostrata una sola volta. Comunicala in privato al giocatore insieme al suo nome utente. L'iscritto può sostituirla dalla pagina Account (avatar in alto). Il nome utente è fisso per questo MVP e il giocatore conserva l'identità interna con tutti i voti e i punti.
 
 ### 2. Avviare il server e condividere il link
@@ -136,7 +142,7 @@ Per collaudare un database alternativo, usa `--db /percorso/collaudo.sqlite3` co
 
 ### 3. Recupero dell'accesso e amministrazione
 
-Da un secondo terminale, nel repository e con lo stesso database del server, puoi consultare l'elenco, generare una nuova password per un amico che ha dimenticato la sua o disattivare un account.
+Da un secondo terminale, nel repository e con lo stesso database del server, puoi consultare l'elenco, generare una nuova password per un amico che ha dimenticato la sua o togliere un iscritto dalla lega.
 
 ```bash
 poetry run python manage.py giocatori --settings=config.settings_tunnel elenco
@@ -144,7 +150,7 @@ poetry run python manage.py giocatori --settings=config.settings_tunnel reimpost
 poetry run python manage.py giocatori --settings=config.settings_tunnel disattiva AMICO
 ```
 
-La password precedente è conservata soltanto sotto forma di hash, quindi non è leggibile dal database. `reimposta` stampa una nuova password e invalida le sessioni precedenti del giocatore. I voti e i punti rimangono associati alla sua identità. `disattiva` impedisce ulteriori accessi preservando lo storico.
+La password precedente è conservata soltanto sotto forma di hash, quindi non è leggibile dal database. `reimposta` stampa una nuova password e invalida le sessioni precedenti del giocatore. I voti e i punti rimangono associati alla sua identità. `disattiva` toglie il giocatore dalla lega preservando lo storico: può ancora accedere, ma solo per chiedere di rientrare.
 
 In alternativa, `scripts/run_read_database.py` riceve direttamente il file del database:
 

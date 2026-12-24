@@ -2,9 +2,9 @@
 {% load static %}
 {% load i18n l10n %}
 {% block title %}{% translate 'Statistiche' %} · {% translate 'F1 tra amici' %}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=versus-v7">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=posizioni-v1">{% endblock %}
 {% block content %}
-<div class="eyebrow">{% translate member.league.name %} · {{ season.selector }}</div>
+<div class="eyebrow">{{ member.league.name }} · {{ season.selector }}</div>
 <h1>{% translate 'Statistiche' %}</h1>
 <p class="stats-note">{{ official_count }} {% if official_count == 1 %}{% translate 'sessione ufficiale' %}{% else %}{% translate 'sessioni ufficiali' %}{% endif %} · {{ pending }} {% translate 'in attesa di risultato' %}{% if cancelled_count %} · {{ cancelled_count }} {% if cancelled_count == 1 %}{% translate 'annullata' %}{% else %}{% translate 'annullate' %}{% endif %}{% translate ', fuori dalle statistiche' %}{% endif %}</p>
 <div class="stats-grid">
@@ -64,6 +64,7 @@
     </details>
     {% if versus_options %}
     <form class="versus-form" method="get" action="{% url 'dashboard' %}#precisione" data-versus>
+      <input type="hidden" name="lega" value="{{ member.league_id }}">
       <input type="hidden" name="stagione" value="{{ season.selector }}">
       {% if scoring_alternative %}<input type="hidden" name="regole" value="{{ scoring_rule_code }}">{% endif %}
       <label for="versus-select">{% translate 'Confronta con' %}</label>
@@ -246,34 +247,96 @@
   </div>
 
   <section class="card stats-wide" id="punti-potenziali" aria-labelledby="potential-heading">
-    <h2 id="potential-heading"><span class="potential-points">{% translate 'Punti potenziali per pilota' %}</span><span class="potential-ticks">{% translate 'Tick potenziali per pilota' %}</span></h2>
+    <h2 id="potential-heading"><span class="potential-points">{% translate 'Punti potenziali per pilota' %}</span><span class="potential-avg">{% translate 'Punti potenziali per scelta' %}</span><span class="potential-ticks">{% translate 'Tick potenziali per pilota' %}</span></h2>
     <details class="stat-guide">
       <summary>{% translate 'Come leggere' %}</summary>
       <div class="stat-guide-body">
         <p class="potential-points">{% blocktranslate with pole=scoring_rule.points.pole p1=scoring_rule.points.P1 p2=scoring_rule.points.P2 p3=scoring_rule.points.P3 %}Somma dei punti base che avresti ottenuto indovinando sempre i risultati di ogni pilota: {{ pole }} per la pole, {{ p1 }} per P1, {{ p2 }} per P2 e {{ p3 }} per P3. Sono esclusi i bonus.{% endblocktranslate %}</p>
+        <p class="potential-avg">{% translate 'La barra è il valore medio di una scelta esatta: punti base potenziali divisi per le posizioni ufficiali ottenute dal pilota (pole, P1, P2 e P3). Sono esclusi i bonus.' %}</p>
+        <p class="potential-avg">{% translate 'La media del gruppo divide i punti base ottenuti da tutti con quel pilota per tutte le scelte valutate.' %} {% if season_participant %}{% translate 'Il tuo valore usa solo le tue scelte.' %}{% endif %} {% translate 'Il segno — indica un pilota mai scelto. Con poche scelte il valore cambia molto: tra parentesi trovi i punti e il numero di posizioni o scelte.' %}</p>
+        <p class="potential-avg">{% translate 'I valori ottenuti possono superare la barra, per esempio scegliendo il pilota solo quando fa la pole. Se la media è più alta, spunta sopra la barra della squadra. Il numero indica sempre il potenziale e in questi casi sta dentro la barra.' %}</p>
         <p class="potential-ticks">{% translate 'Ogni posizione ufficiale vale un tick potenziale, più al massimo un tick bonus se è possibile ottenerlo.' %}</p>
-        <p>{% translate 'La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota.' %} {% if season_participant %}{% translate 'La linea nera indica il tuo risultato personale.' %}{% endif %}</p>
+        <p><span class="potential-sums">{% translate 'La media considera tutti i giocatori con almeno un pronostico chiuso nella stagione, anche chi non ha guadagnato punti o tick con quel pilota.' %}</span> {% if season_participant %}{% translate 'La linea nera indica il tuo risultato personale.' %}{% endif %}</p>
       </div>
     </details>
     {% if potential_points_chart %}
     <fieldset class="mode-switch">
       <legend>{% translate 'Mostra' %}</legend>
-      <input type="radio" name="vista-potenziale" id="vista-potenziale-punti" value="punti" checked><label for="vista-potenziale-punti">{% translate 'Punti' %}</label>
+      <input type="radio" name="vista-potenziale" id="vista-potenziale-punti" value="punti" checked><label for="vista-potenziale-punti">{% translate 'Totali' %}</label>
+      <input type="radio" name="vista-potenziale" id="vista-potenziale-media" value="media"><label for="vista-potenziale-media">{% translate 'Per scelta' %}</label>
       <input type="radio" name="vista-potenziale" id="vista-potenziale-tick" value="tick"><label for="vista-potenziale-tick">{% translate 'Tick' %}</label>
     </fieldset>
     <ul class="potential-legend">
-      <li><span class="potential-key-team" aria-hidden="true"></span>{% translate 'Potenziale (colore squadra)' %}</li>
-      <li><span class="potential-key-mean" aria-hidden="true"></span>{% translate 'Media gruppo' %}{% if not potential_voter_count %} —{% endif %}</li>
+      <li class="potential-sums"><span class="potential-key-team" aria-hidden="true"></span>{% translate 'Potenziale (colore squadra)' %}</li>
+      <li class="potential-avg"><span class="potential-key-team" aria-hidden="true"></span>{% translate 'Potenziale per posizione (colore squadra)' %}</li>
+      <li class="potential-avg"><span class="potential-key-mean" aria-hidden="true"></span>{% translate 'Media gruppo per scelta' %}{% if not popular %} —{% endif %}</li>
+      <li class="potential-sums"><span class="potential-key-mean" aria-hidden="true"></span>{% translate 'Media gruppo' %}{% if not potential_voter_count %} —{% endif %}</li>
       {% if season_participant %}<li><span class="potential-key-personal" aria-hidden="true"></span>{% translate 'Tu' %}</li>{% endif %}
     </ul>
     <div class="potential-points" data-potential-panel>
-      {% include 'game/potential_chart.html' with pilots=potential_points_chart %}
+      {% include 'game/potential_chart.html' with pilots=potential_points_chart digits=0 %}
+    </div>
+    <div class="potential-avg" data-potential-panel>
+      {% include 'game/potential_chart.html' with pilots=potential_avg_chart digits=1 %}
     </div>
     <div class="potential-ticks" data-potential-panel>
-      {% include 'game/potential_chart.html' with pilots=potential_ticks_chart %}
+      {% include 'game/potential_chart.html' with pilots=potential_ticks_chart digits=0 %}
     </div>
     {% else %}
     <p class="stats-note">{% translate 'Nessun pilota in questa stagione.' %}</p>
+    {% endif %}
+  </section>
+
+  <section class="card stats-wide" id="previsto-reale" aria-labelledby="positions-heading">
+    <h2 id="positions-heading">{% translate 'Previsto e reale' %}</h2>
+    <details class="stat-guide">
+      <summary>{% translate 'Come leggere' %}</summary>
+      <div class="stat-guide-body">
+        <p>{% translate 'Contano solo i podi con risultato ufficiale. Fuori dal podio è un’unica posizione, 4+, e nelle medie vale 4.' %}</p>
+        <p>{% translate 'Il primo grafico parte dal risultato: dove avevi messo il pilota quando è arrivato 1°, 2°, 3° o fuori dal podio. Sopra la diagonale lo sottovaluti, sotto lo sopravvaluti.' %}</p>
+        <p>{% translate 'Il secondo parte dalla tua previsione: dove è arrivato davvero quando lo avevi messo 1°, 2°, 3° o fuori dal podio. Sopra la diagonale è arrivato più indietro di quanto pensavi, sotto più avanti.' %}</p>
+        <p>{% translate 'Il gruppo sono gli altri giocatori della lega. L’area dei cerchi è proporzionale al numero di gare: fidati poco di quelli piccoli. La curva unisce i punti e non aggiunge dati.' %}</p>
+        <p>{% translate '«Esatte» indica quante previsioni erano giuste. Agli estremi 1 e 4+ si può sbagliare da una parte sola, quindi le medie tendono verso il centro.' %}</p>
+      </div>
+    </details>
+    {% if position_charts %}
+    <div class="position-pick" hidden>
+      <label for="position-driver">{% translate 'Pilota' %}</label>
+      <select id="position-driver" autocomplete="off">
+        {% for pilot in position_charts %}<option value="{{ pilot.code }}"{% if pilot.code == position_default %} selected{% endif %}>{{ pilot.surname }} · {{ pilot.code }}</option>{% endfor %}
+      </select>
+    </div>
+    <noscript><p class="stats-note">{% translate 'Questi due grafici richiedono JavaScript.' %}</p></noscript>
+    <div class="position-plots" hidden
+         data-predicted="{% translate 'Previsto' %}" data-real="{% translate 'Reale' %}" data-races="{% translate 'Gare' %}"
+         data-exact="{% translate 'Esatte' %}" data-of="{% translate 'su' %}" data-out="{% translate 'fuori dal podio' %}"
+         data-position="{% translate 'Posizione' %}" data-none="{% translate 'Nessuna gara da mostrare per questo pilota.' %}">
+      <figure data-chart="truth" data-prefix="{% translate 'Arrivato' %}">
+        <figcaption>{% translate 'Quando è arrivato…' %}</figcaption>
+        <ul class="position-key">
+          <li class="is-own" data-series="own" data-value="predicted">{% translate 'Tu' %}</li>
+          <li class="is-group" data-series="group" data-value="predicted">{% translate 'Gruppo' %}</li>
+          <li class="is-diagonal">{% translate 'Previsione perfetta' %}</li>
+        </ul>
+        <div class="position-canvas" data-x="{% translate 'Posizione reale' %}" data-y="{% translate 'Previsione media' %}"></div>
+      </figure>
+      <figure data-chart="guess" data-prefix="{% translate 'Previsto da te' %}">
+        <figcaption>{% translate 'Quando lo avevi messo…' %}</figcaption>
+        <ul class="position-key">
+          <li class="is-real" data-series="real" data-value="real">{% translate 'Realtà' %}</li>
+          <li class="is-group" data-series="group" data-value="predicted">{% translate 'Gruppo' %}</li>
+          <li class="is-diagonal">{% translate 'Previsione perfetta' %}</li>
+        </ul>
+        <div class="position-canvas" data-x="{% translate 'La tua previsione' %}" data-y="{% translate 'Posizione media' %}"></div>
+      </figure>
+    </div>
+    <details class="stats-table position-values" hidden>
+      <summary>{% translate 'Valori dei due grafici' %}</summary>
+      <div></div>
+    </details>
+    {{ position_charts|json_script:"position-data" }}
+    {% else %}
+    <p class="stats-note">{% translate 'Nessun risultato ufficiale in questa stagione.' %}</p>
     {% endif %}
   </section>
 
@@ -337,9 +400,10 @@
       </table>
     </div>
     {% else %}<p class="stats-note">{% translate 'Nessuna coppia valutata.' %}</p>{% endif %}
-    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{% if seasons|length > 1 or season.archived or scoring_alternative %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}{% endif %}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
+    <p class="stats-note"><a class="text-link" href="{% url 'my_drivers' %}{{ nav_query }}">{% translate 'I miei piloti: i tuoi punti con ciascun pilota' %}</a></p>
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}?v=plot-tip-v6" defer></script>
+<script src="{% static 'game/positions.js' %}?v=posizioni-v1" defer></script>
 <script src="{% static 'game/versus.js' %}" defer></script>
 {% endblock %}

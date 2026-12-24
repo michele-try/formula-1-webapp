@@ -10,15 +10,17 @@
       <p>{% translate "Il nome utente è fisso. Usalo per accedere." %}</p>
     </section>
     <form class="card login-form" method="post" aria-labelledby="account-password-heading">
-      {% csrf_token %}
+      {% csrf_token %}{% include 'game/form_context.html' %}
       <input type="hidden" name="azione" value="password">
       <h2 id="account-password-heading">{% translate "Password" %}</h2>
       {{ password_form.as_div }}
       <button type="submit" class="primary">{% translate "Cambia password" %}</button>
     </form>
   </div>
-  <section class="card account-enrollments" aria-labelledby="account-enrollment-heading">
+  {% include 'game/league_menu.html' %}
+  <section class="card account-section" aria-labelledby="account-enrollment-heading">
     <h2 id="account-enrollment-heading">{% translate 'Iscrizioni alle stagioni' %}</h2>
+    <p>{% blocktranslate with name=member.league.name %}Valgono solo per la lega selezionata, «{{ name }}».{% endblocktranslate %}</p>
     <p>{% translate 'Puoi scegliere a quali stagioni aperte partecipare. Se ti ritiri, conservi i pronostici e i punti già ottenuti e compari come DNF in classifica.' %}</p>
     <ul class="enrollment-list">
       {% for item in season_enrollments %}
@@ -35,7 +37,7 @@
           </div>
           {% if not item.season.archived and item.status != 'manager' %}
             <form method="post" action="{% url 'season_enrollment' item.season.pk %}">
-              {% csrf_token %}
+              {% csrf_token %}{% include 'game/form_context.html' %}
               <input type="hidden" name="next" value="{{ request.get_full_path }}">
               {% if item.status == 'active' %}
                 <button type="submit" class="enrollment-withdraw" name="azione" value="ritira">{% translate 'Ritirati' %}</button>

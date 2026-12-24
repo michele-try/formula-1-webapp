@@ -1,7 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from game import views, views_account, views_personal
+from game import views, views_account, views_league, views_personal
 from game.circuits import track_for
 from game.models import Weekend
 
@@ -13,6 +13,16 @@ urlpatterns = [
     ), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),
     path('account/', views_account.account, name='account'),
+    path('account/lega/', views_league.manage, name='league_manage'),
+    path('account/lega/nome/', views_league.rename, name='league_rename'),
+    path('account/lega/esci/', views_league.leave, name='league_leave'),
+    path('account/lega/elimina/', views_league.delete, name='league_delete'),
+    path('account/lega/richieste/<int:request_id>/accetta/', views_league.answer_request, {'accept': True},
+         name='league_accept'),
+    path('account/lega/richieste/<int:request_id>/rifiuta/', views_league.answer_request, {'accept': False},
+         name='league_reject'),
+    path('account/lega/iscritti/<int:member_id>/rimuovi/', views_league.remove, name='league_remove'),
+    path('lega/<int:league_id>/richiesta/', views_league.join, name='league_join'),
     path('stagione/<int:season_id>/iscrizione/', views_account.change_enrollment, name='season_enrollment'),
     path('', views.weekend, name='home'),
     path('gp/<int:weekend_id>/', views.weekend, name='weekend'),

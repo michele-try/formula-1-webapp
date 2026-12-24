@@ -1,0 +1,72 @@
+{% extends 'game/base.html' %}
+{% load i18n %}
+{% block title %}{% translate 'Gestione della lega' %} · {% translate 'F1 tra amici' %}{% endblock %}
+{% block content %}
+  {% url 'account' as account_url %}
+  <a class="back-link" href="{{ account_url }}{{ menu_query }}"><span aria-hidden="true">←</span> {% translate 'Il mio account' %}</a>
+  <h1 class="league-person">{% translate 'Gestione della lega' %}: {{ member.league.name }}</h1>
+  <p>{% translate 'La lega raccoglie classifiche e statistiche. Ogni utente si iscrive alle stagioni per conto proprio, dal suo account.' %}</p>
+  <section class="card" aria-labelledby="league-name-heading">
+    <h2 id="league-name-heading">{% translate 'Nome della lega' %}</h2>
+    <form class="league-form" method="post" action="{% url 'league_rename' %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+      {% csrf_token %}{% include 'game/form_context.html' %}
+      <label for="league-name">{% translate 'Nuovo nome' %}</label>
+      <div class="league-field">
+        <input type="text" id="league-name" name="nome" value="{{ league_name }}" maxlength="60" required autocomplete="off"{% if name_error %} aria-invalid="true" aria-describedby="league-name-error" autofocus{% endif %}>
+        <button type="submit">{% translate 'Salva il nome' %}</button>
+      </div>
+      {% if name_error %}<p class="field-error" id="league-name-error" role="alert">{{ name_error }}</p>{% endif %}
+    </form>
+  </section>
+  <section class="card league-members" aria-labelledby="league-requests-heading">
+    <h2 id="league-requests-heading">{% translate 'Richieste in attesa' %}</h2>
+    <ul class="enrollment-list">
+      {% for item in join_requests %}
+        <li class="enrollment-row">
+          <div class="league-person">
+            <strong>{{ item.user.username }}</strong>
+            <p class="enrollment-status">{% translate 'Richiesta del' %} <time datetime="{{ item.created_at|date:'c' }}" data-local>{{ item.created_at|date:'d/m/Y H:i' }}</time></p>
+          </div>
+          <div class="league-actions">
+            <form method="post" action="{% url 'league_accept' item.pk %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+              {% csrf_token %}{% include 'game/form_context.html' %}
+              <button type="submit" class="primary">{% translate 'Accetta' %}<span class="sr-only"> {{ item.user.username }}</span></button>
+            </form>
+            <form method="post" action="{% url 'league_reject' item.pk %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+              {% csrf_token %}{% include 'game/form_context.html' %}
+              <button type="submit" class="enrollment-withdraw">{% translate 'Rifiuta' %}<span class="sr-only"> {{ item.user.username }}</span></button>
+            </form>
+          </div>
+        </li>
+      {% empty %}
+        <li class="muted">{% translate 'Nessuna richiesta in attesa.' %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card league-members" aria-labelledby="league-members-heading">
+    <h2 id="league-members-heading">{% translate 'Iscritti alla lega' %}</h2>
+    <p>{% translate 'Chi viene rimosso esce da classifiche e statistiche, ma i suoi voti restano salvati e tornano se lo accetti di nuovo.' %}</p>
+    <ul class="enrollment-list">
+      {% for item in league_members %}
+        <li class="enrollment-row">
+          <div class="league-person">
+            <strong>{{ item.user.username }}</strong>
+            {% if item.user_id == item.league.owner_id %}<span class="league-badge">{% translate 'Gestore della lega' %}</span>{% endif %}
+            {% if item.manager %}<span class="league-badge">{% translate 'Gestore dei Gran Premi' %}</span>{% endif %}
+          </div>
+          {% if item.user_id != item.league.owner_id and not item.manager %}
+            <details class="league-remove">
+              <summary>{% translate 'Rimuovi' %}<span class="sr-only"> {{ item.user.username }}</span></summary>
+              <form method="post" action="{% url 'league_remove' item.pk %}{% if request.GET.stagione %}?stagione={{ season.selector }}{% endif %}">
+                {% csrf_token %}{% include 'game/form_context.html' %}
+                <p>{% blocktranslate with name=item.user.username %}{{ name }} perderà subito l’accesso alla lega.{% endblocktranslate %}</p>
+                <button type="submit">{% translate 'Conferma rimozione' %}<span class="sr-only"> {{ item.user.username }}</span></button>
+              </form>
+            </details>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% include 'game/league_delete.html' %}
+{% endblock %}

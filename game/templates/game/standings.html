@@ -4,7 +4,7 @@
 {% block title %}{% translate 'Classifica' %} · {% translate 'F1 tra amici' %}{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}">{% endblock %}
 {% block content %}
-<div class="eyebrow">{% translate member.league.name %} · {{ season.selector }}</div>
+<div class="eyebrow">{{ member.league.name }} · {{ season.selector }}</div>
 <h1>{% translate 'Classifica' %}</h1>
 <p class="stats-note">{{ official_count }} {% if official_count == 1 %}{% translate 'sessione ufficiale' %}{% else %}{% translate 'sessioni ufficiali' %}{% endif %} · {{ pending }} {% translate 'in attesa di risultato' %}</p>
 <section class="card stats-table" data-sortable>

@@ -2,9 +2,9 @@
 {% load static %}
 {% load i18n %}
 {% block title %}{% translate 'I miei piloti' %} · {% translate 'F1 tra amici' %}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=plot-tip-v6">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=posizioni-v1">{% endblock %}
 {% block content %}
-<div class="eyebrow">{% translate member.league.name %} · {{ season.selector }}</div>
+<div class="eyebrow">{{ member.league.name }} · {{ season.selector }}</div>
 <h1>{% translate 'I miei piloti' %}</h1>
 <p class="stats-note">{% translate 'Punti che hai ottenuto con ciascun pilota nelle sessioni con esito ufficiale. Pagina visibile solo a te.' %}</p>
 <section class="card stats-table" id="migliori-amici-personali" aria-labelledby="my-friends-heading">
@@ -85,5 +85,5 @@
 {% else %}
 <p class="stats-note">{% translate 'Non hai partecipato a questa stagione.' %}</p>
 {% endif %}
-<p><a class="text-link" href="{% url 'dashboard' %}?stagione={{ season.selector }}{% if scoring_alternative %}&amp;regole={{ scoring_rule_code }}{% endif %}">{% translate 'Torna alle statistiche' %}</a></p>
+<p><a class="text-link" href="{% url 'dashboard' %}{{ nav_query }}">{% translate 'Torna alle statistiche' %}</a></p>
 {% endblock %}

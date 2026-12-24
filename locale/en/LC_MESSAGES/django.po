@@ -843,8 +843,6 @@ msgstr "Too many sign-in attempts. Try again in a minute."
 msgid "Accesso temporaneamente non disponibile. Riprova tra poco."
 msgstr "Sign-in temporarily unavailable. Try again shortly."
 
-msgid "Tra amici"
-msgstr "With friends"
 
 msgid "podio"
 msgstr "podium"
@@ -927,14 +925,17 @@ msgstr "official session"
 msgid "invio"
 msgstr "submission"
 
-msgid "Indovina il miglior tempo valido in Q3 per ottenere <b>5 punti</b>, anche se il pilota arretra in griglia per una penalità."
-msgstr "Pick the driver with the fastest valid Q3 lap to earn <b>5 points</b>, even if a penalty moves the driver down the grid."
+#, python-format
+msgid "Indovina il miglior tempo valido in Q3 per ottenere <b>%(pole)s punti</b>, anche se il pilota arretra in griglia per una penalità."
+msgstr "Pick the driver with the fastest valid Q3 lap to earn <b>%(pole)s points</b>, even if a penalty moves the driver down the grid."
 
-msgid "Per la gara lunga conta la posizione ufficiale dopo le penalità. La P1 vale <b>2 punti</b>, la P2 <b>3</b> e la P3 <b>4</b>. Puoi scegliere il poleman anche per il podio."
-msgstr "The official race result after penalties counts. P1 earns <b>2 points</b>, P2 earns <b>3</b> and P3 earns <b>4</b>. You can also pick the pole sitter for the podium."
+#, python-format
+msgid "Per la gara lunga conta la posizione ufficiale dopo le penalità. La P1 vale <b>%(p1)s punti</b>, la P2 <b>%(p2)s</b> e la P3 <b>%(p3)s</b>. Puoi scegliere il poleman anche per il podio."
+msgstr "The official race result after penalties counts. P1 earns <b>%(p1)s points</b>, P2 earns <b>%(p2)s</b> and P3 earns <b>%(p3)s</b>. You can also pick the pole sitter for the podium."
 
-msgid "Il podio esatto vale in tutto <b>15 punti</b>. Se indovini anche la pole arrivi a <b>25 punti</b> nel weekend."
-msgstr "A perfect podium earns a total of <b>15 points</b>. Get pole right too and you earn <b>25 points</b> for the weekend."
+#, python-format
+msgid "Il podio esatto vale in tutto <b>%(podium)s punti</b>. Se indovini anche la pole arrivi a <b>%(weekend)s punti</b> nel weekend."
+msgstr "A perfect podium earns a total of <b>%(podium)s points</b>. Get pole right too and you earn <b>%(weekend)s points</b> for the weekend."
 
 
 msgid "Chiusura manuale del gestore"
@@ -1179,3 +1180,393 @@ msgstr "Voting will close automatically at %(time)s."
 
 msgid "La chiusura automatica è già programmata."
 msgstr "Automatic closing is already scheduled."
+
+msgid "Punti potenziali per scelta"
+msgstr "Potential points per pick"
+
+msgid "La barra è il valore medio di una scelta esatta: punti base potenziali divisi per le posizioni ufficiali ottenute dal pilota (pole, P1, P2 e P3). Sono esclusi i bonus."
+msgstr "The bar is the average value of a correct pick: potential base points divided by the official positions the driver obtained (pole, P1, P2 and P3). Bonuses are excluded."
+
+msgid "La media del gruppo divide i punti base ottenuti da tutti con quel pilota per tutte le scelte valutate."
+msgstr "The group average divides the base points everyone earned with that driver by all evaluated picks of that driver."
+
+msgid "Il tuo valore usa solo le tue scelte."
+msgstr "Your value uses only your own picks."
+
+msgid "Il segno — indica un pilota mai scelto. Con poche scelte il valore cambia molto: tra parentesi trovi i punti e il numero di posizioni o scelte."
+msgstr "The — sign marks a driver who was never picked. With few picks the value changes a lot: the points and the number of positions or picks are shown in parentheses."
+
+msgid "I valori ottenuti possono superare la barra, per esempio scegliendo il pilota solo quando fa la pole. Se la media è più alta, spunta sopra la barra della squadra. Il numero indica sempre il potenziale e in questi casi sta dentro la barra."
+msgstr "Earned values can exceed the bar, for example by picking the driver only when they take pole. If the average is higher, it sticks out above the team-coloured bar. The number always shows the potential and in these cases sits inside the bar."
+
+msgid "Potenziale per posizione (colore squadra)"
+msgstr "Potential per position (team colour)"
+
+msgid "Media gruppo per scelta"
+msgstr "Group average per pick"
+
+
+
+
+
+
+msgid "Gestione della lega"
+msgstr "League management"
+
+msgid "La lega raccoglie classifiche e statistiche. Ogni utente si iscrive alle stagioni per conto proprio, dal suo account."
+msgstr "The league gathers standings and statistics. Each user enrols in seasons on their own, from their account."
+
+msgid "Richieste in attesa"
+msgstr "Pending requests"
+
+msgid "Richiesta del"
+msgstr "Requested on"
+
+msgid "Accetta"
+msgstr "Accept"
+
+msgid "Rifiuta"
+msgstr "Reject"
+
+msgid "Nessuna richiesta in attesa."
+msgstr "No pending requests."
+
+msgid "Iscritti alla lega"
+msgstr "League members"
+
+msgid "Chi viene rimosso esce da classifiche e statistiche, ma i suoi voti restano salvati e tornano se lo accetti di nuovo."
+msgstr "Removed users leave the standings and statistics, but their predictions are kept and come back if you accept them again."
+
+msgid "Gestore della lega"
+msgstr "League owner"
+
+msgid "Gestore dei Gran Premi"
+msgstr "Grand Prix manager"
+
+msgid "Rimuovi"
+msgstr "Remove"
+
+#, python-format
+msgid "%(name)s perderà subito l’accesso alla lega."
+msgstr "%(name)s will lose access to the league immediately."
+
+msgid "Conferma rimozione"
+msgstr "Confirm removal"
+
+
+
+msgid "Questa richiesta non è più in attesa."
+msgstr "This request is no longer pending."
+
+#, python-format
+msgid "%(name)s fa parte della lega."
+msgstr "%(name)s is now in the league."
+
+#, python-format
+msgid "Richiesta di %(name)s rifiutata."
+msgstr "Request from %(name)s rejected."
+
+#, python-format
+msgid "%(name)s non fa più parte della lega. Voti e punti sono conservati."
+msgstr "%(name)s is no longer in the league. Predictions and points are kept."
+
+msgid "Account disattivato: la richiesta non si può accettare."
+msgstr "Account disabled: the request cannot be accepted."
+
+msgid "Account solo storico: la richiesta non si può accettare."
+msgstr "History-only account: the request cannot be accepted."
+
+msgid "Il gestore della lega non può rimuovere sé stesso."
+msgstr "The league owner cannot remove themselves."
+
+#, python-format
+msgid "%(name)s gestisce i Gran Premi e non può essere rimosso dalla lega."
+msgstr "%(name)s manages the Grands Prix and cannot be removed from the league."
+
+#, python-format
+msgid "%(count)s di %(max_leagues)s"
+msgstr "%(count)s of %(max_leagues)s"
+
+#, python-format
+msgid "%(name)s fa già parte di %(limit)s leghe, il massimo per ogni utente. La richiesta resta in attesa."
+msgstr "%(name)s is already in %(limit)s leagues, the maximum per user. The request stays pending."
+
+msgid "Cerca"
+msgstr "Search"
+
+msgid "Cerca una lega"
+msgstr "Find a league"
+
+msgid "Chiedi di entrare"
+msgstr "Ask to join"
+
+msgid "Crea la lega"
+msgstr "Create league"
+
+msgid "Crea una lega"
+msgstr "Create a league"
+
+msgid "Entra in una lega"
+msgstr "Join a league"
+
+msgid "Esiste già una lega con questo nome. Scegline un altro."
+msgstr "A league with this name already exists. Choose another one."
+
+#, python-format
+msgid "Fai già parte della lega «%(name)s»."
+msgstr "You are already in the league “%(name)s”."
+
+#, python-format
+msgid "Fai già parte di %(limit)s leghe, il massimo per ogni utente."
+msgstr "You are already in %(limit)s leagues, the maximum per user."
+
+msgid "Gestisci"
+msgstr "Manage"
+
+#, python-format
+msgid "Hai raggiunto il massimo di %(max_leagues)s leghe: non puoi crearne altre né chiedere di entrare in una nuova."
+msgstr "You have reached the maximum of %(max_leagues)s leagues: you cannot create another or ask to join a new one."
+
+msgid "Il nome della lega contiene caratteri non ammessi."
+msgstr "The league name contains characters that are not allowed."
+
+msgid "Il nome della lega può avere al massimo 60 caratteri."
+msgstr "The league name can have at most 60 characters."
+
+msgid "Il tuo account non fa parte di alcuna lega. Cercane una e chiedi di entrare: quando il suo gestore accetta, ricarica questa pagina."
+msgstr "Your account is not in any league. Find one and ask to join: once its owner accepts, reload this page."
+
+msgid "Invia una richiesta: vedrai la lega quando il suo gestore ti accetta."
+msgstr "Send a request: you will see the league once its owner accepts you."
+
+msgid "Le tue leghe"
+msgstr "Your leagues"
+
+msgid "Lega"
+msgstr "League"
+
+#, python-format
+msgid "Lega «%(name)s» creata: ora è quella selezionata."
+msgstr "League “%(name)s” created: it is now the selected one."
+
+msgid "Leghe trovate"
+msgstr "Leagues found"
+
+msgid "L’elenco è incompleto: cerca per nome per trovare le altre leghe."
+msgstr "The list is incomplete: search by name to find the other leagues."
+
+msgid "Mostra tutte le leghe"
+msgstr "Show all leagues"
+
+msgid "Ne sarai il gestore: accetterai le richieste di chi vuole entrare."
+msgstr "You will be its owner and accept requests from people who want to join."
+
+msgid "Nessuna lega trovata con questo nome."
+msgstr "No league found with this name."
+
+msgid "Nome della lega"
+msgstr "League name"
+
+msgid "Nome della lega aggiornato."
+msgstr "League name updated."
+
+msgid "Nome della nuova lega"
+msgstr "New league name"
+
+msgid "Non ci sono altre leghe a cui chiedere di entrare."
+msgstr "There are no other leagues to ask to join."
+
+msgid "Nuovo nome"
+msgstr "New name"
+
+msgid "Ogni lega ha voti, classifiche e statistiche separati."
+msgstr "Each league has its own votes, standings and statistics."
+
+msgid "Passa a questa lega"
+msgstr "Switch to this league"
+
+#, python-format
+msgid "Richiesta inviata alla lega «%(name)s»."
+msgstr "Request sent to the league “%(name)s”."
+
+#, python-format
+msgid "Risultati per «%(search_text)s»."
+msgstr "Results for “%(search_text)s”."
+
+msgid "Salva il nome"
+msgstr "Save name"
+
+msgid "Scrivi il nome della lega."
+msgstr "Enter the league name."
+
+msgid "Selezionata"
+msgstr "Selected"
+
+#, python-format
+msgid "Valgono solo per la lega selezionata, «%(name)s»."
+msgstr "They apply only to the selected league, “%(name)s”."
+
+msgid "Previsto e reale"
+msgstr "Predicted vs actual"
+
+msgid "Contano solo i podi con risultato ufficiale. Fuori dal podio è un’unica posizione, 4+, e nelle medie vale 4."
+msgstr "Only podiums with an official result count. Off the podium is a single position, 4+, and counts as 4 in the averages."
+
+msgid "Il primo grafico parte dal risultato: dove avevi messo il pilota quando è arrivato 1°, 2°, 3° o fuori dal podio. Sopra la diagonale lo sottovaluti, sotto lo sopravvaluti."
+msgstr "The first chart starts from the result: where you had placed the driver when they finished 1st, 2nd, 3rd or off the podium. Above the diagonal you underrate them, below it you overrate them."
+
+msgid "Il secondo parte dalla tua previsione: dove è arrivato davvero quando lo avevi messo 1°, 2°, 3° o fuori dal podio. Sopra la diagonale è arrivato più indietro di quanto pensavi, sotto più avanti."
+msgstr "The second chart starts from your prediction: where the driver actually finished when you had placed them 1st, 2nd, 3rd or off the podium. Above the diagonal they finished further back than you thought, below it further ahead."
+
+msgid "Il gruppo sono gli altri giocatori della lega. L’area dei cerchi è proporzionale al numero di gare: fidati poco di quelli piccoli. La curva unisce i punti e non aggiunge dati."
+msgstr "The group is the other players in the league. Circle area is proportional to the number of races: put little trust in the small ones. The curve joins the points and adds no data."
+
+msgid "«Esatte» indica quante previsioni erano giuste. Agli estremi 1 e 4+ si può sbagliare da una parte sola, quindi le medie tendono verso il centro."
+msgstr "“Exact” shows how many predictions were right. At the extremes, 1 and 4+, errors can only go one way, so averages lean towards the middle."
+
+msgid "Questi due grafici richiedono JavaScript."
+msgstr "These two charts require JavaScript."
+
+msgid "Previsto"
+msgstr "Predicted"
+
+msgid "Reale"
+msgstr "Actual"
+
+msgid "Gare"
+msgstr "Races"
+
+msgid "Esatte"
+msgstr "Exact"
+
+msgid "su"
+msgstr "of"
+
+msgid "fuori dal podio"
+msgstr "off the podium"
+
+msgid "Posizione"
+msgstr "Position"
+
+msgid "Nessuna gara da mostrare per questo pilota."
+msgstr "No races to show for this driver."
+
+msgid "Arrivato"
+msgstr "Finished"
+
+msgid "Quando è arrivato…"
+msgstr "When they finished…"
+
+msgid "Gruppo"
+msgstr "Group"
+
+msgid "Previsione perfetta"
+msgstr "Perfect prediction"
+
+msgid "Posizione reale"
+msgstr "Actual position"
+
+msgid "Previsione media"
+msgstr "Average prediction"
+
+msgid "Previsto da te"
+msgstr "Your prediction"
+
+msgid "Quando lo avevi messo…"
+msgstr "When you had placed them…"
+
+msgid "Realtà"
+msgstr "Actual result"
+
+msgid "La tua previsione"
+msgstr "Your prediction"
+
+msgid "Posizione media"
+msgstr "Average position"
+
+msgid "Valori dei due grafici"
+msgstr "Values in both charts"
+
+msgid "Gestione leghe"
+msgstr "League management"
+
+msgid "Elimina"
+msgstr "Delete"
+
+msgid "Esci dalla lega"
+msgstr "Leave the league"
+
+msgid "Conferma uscita"
+msgstr "Confirm leaving"
+
+msgid "Perderai subito l’accesso. Voti e punti restano salvati e tornano se il gestore ti accetta di nuovo."
+msgstr "You will lose access immediately. Votes and points stay saved and come back if the owner accepts you again."
+
+msgid "È la tua unica lega: dopo potrai solo chiedere di entrare in un’altra."
+msgstr "This is your only league: afterwards you can only ask to join another one."
+
+msgid "Chi gestisce i Gran Premi non può uscire dalla lega."
+msgstr "Whoever manages the Grands Prix cannot leave the league."
+
+msgid "Il gestore non può uscire dalla propria lega: può solo eliminarla."
+msgstr "The owner cannot leave their own league: they can only delete it."
+
+msgid "Elimina la lega"
+msgstr "Delete the league"
+
+msgid "Questa lega non si può eliminare: ne fa parte chi gestisce i Gran Premi o chi ha pubblicato risultati ufficiali, che valgono per tutte le leghe."
+msgstr "This league cannot be deleted: it includes whoever manages the Grands Prix or has published official results, which apply to all leagues."
+
+msgid "Questa lega non si può eliminare: ne dipendono la gestione dei Gran Premi o i risultati ufficiali, comuni a tutte le leghe."
+msgstr "This league cannot be deleted: Grand Prix management or official results, shared by all leagues, depend on it."
+
+msgid "L’eliminazione è definitiva: lo storico della lega non si può recuperare."
+msgstr "Deletion is permanent: the league's history cannot be recovered."
+
+msgid "Si perdono:"
+msgstr "You will lose:"
+
+msgid "iscritti, te compreso"
+msgstr "members, including you"
+
+msgid "pronostici a votazione chiusa, anche di chi è uscito"
+msgstr "predictions with voting closed, including those of people who left"
+
+msgid "pronostici delle votazioni aperte, non contati perché ancora segreti"
+msgstr "predictions in open votes, not counted because they are still secret"
+
+msgid "punti, iscrizioni alle stagioni e richieste in attesa."
+msgstr "points, season enrolments and pending requests."
+
+msgid "Account, calendario, risultati ufficiali e altre leghe non cambiano."
+msgstr "Accounts, calendar, official results and other leagues do not change."
+
+#, python-format
+msgid "Per confermare riscrivi il nome della lega: «%(name)s»"
+msgstr "To confirm, retype the league name: “%(name)s”"
+
+msgid "Elimina definitivamente"
+msgstr "Delete permanently"
+
+msgid "Il nome non corrisponde: la lega non è stata eliminata."
+msgstr "The name does not match: the league has not been deleted."
+
+msgid "Questa lega non esiste più."
+msgstr "This league no longer exists."
+
+msgid "Non fai più parte di questa lega."
+msgstr "You are no longer in this league."
+
+#, python-format
+msgid "Sei uscito dalla lega «%(name)s». Voti e punti sono conservati."
+msgstr "You have left the league “%(name)s”. Votes and points are kept."
+
+#, python-format
+msgid "Lega «%(name)s» eliminata."
+msgstr "League “%(name)s” deleted."
+
+#, python-format
+msgid "%(total)s richiesta in attesa"
+msgid_plural "%(total)s richieste in attesa"
+msgstr[0] "%(total)s pending request"
+msgstr[1] "%(total)s pending requests"

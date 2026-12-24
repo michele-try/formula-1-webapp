@@ -1,0 +1,42 @@
+{% load i18n %}
+{# Ricerca e richiesta di ingresso, comune all'account e a chi non fa parte di leghe. Solo nomi. #}
+<form class="league-form" method="get" action="{{ search_action }}" role="search">
+  {% if member %}
+    {% if season %}<input type="hidden" name="stagione" value="{{ season.selector }}">{% endif %}
+    {% include 'game/form_context.html' %}
+  {% endif %}
+  <label for="league-search">{% translate 'Nome della lega' %}</label>
+  <div class="league-field">
+    <input type="search" id="league-search" name="cerca" value="{{ search_text }}" maxlength="60" autocomplete="off">
+    <button type="submit">{% translate 'Cerca' %}</button>
+  </div>
+</form>
+{% if search_text %}
+  <p class="league-search-state">{% blocktranslate %}Risultati per «{{ search_text }}».{% endblocktranslate %}
+    <a class="text-link" href="{% if member %}{% url 'account' %}{{ menu_query }}#cerca-lega{% else %}{% url 'home' %}{% endif %}">{% translate 'Mostra tutte le leghe' %}</a></p>
+{% endif %}
+{% if search_results %}
+  <div class="league-scroll" role="region" tabindex="0" aria-label="{% translate 'Leghe trovate' %}">
+    <ul class="enrollment-list">
+      {% for item in search_results %}
+        <li class="enrollment-row">
+          <strong class="league-person">{{ item.name }}</strong>
+          {% if item.requested %}
+            <span class="league-badge">{% translate 'In attesa' %}</span>
+          {% else %}
+            <form method="post" action="{% url 'league_join' item.pk %}{% if request.GET.stagione and season %}?stagione={{ season.selector }}{% endif %}">
+              {% csrf_token %}{% if member %}{% include 'game/form_context.html' %}{% endif %}
+              {% if search_text %}<input type="hidden" name="cerca" value="{{ search_text }}">{% endif %}
+              <button type="submit" class="primary">{% translate 'Chiedi di entrare' %}<span class="sr-only">: {{ item.name }}</span></button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% if search_cut %}<p class="muted">{% translate 'L’elenco è incompleto: cerca per nome per trovare le altre leghe.' %}</p>{% endif %}
+{% elif search_text %}
+  <p class="muted">{% translate 'Nessuna lega trovata con questo nome.' %}</p>
+{% else %}
+  <p class="muted">{% translate 'Non ci sono altre leghe a cui chiedere di entrare.' %}</p>
+{% endif %}

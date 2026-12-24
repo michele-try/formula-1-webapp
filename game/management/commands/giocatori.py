@@ -9,8 +9,8 @@ from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from game.models import League, Membership, Season, SeasonMembership
-from game.services import enroll_managers
+from game.models import JoinRequest, League, Membership, Season, SeasonMembership
+from game.services import MAX_LEAGUES, at_league_limit, enroll_managers, is_historical_account, lock_user, user_leagues
 
 DEFAULT_GROUP = 'Tra amici'
 # Credenziali pubbliche del comando demo: la loro presenza indica un database demo.
@@ -54,31 +54,40 @@ def default_season_year():
 
 
 class Command(BaseCommand):
-    help = ('Gestisce gli iscritti al gruppo della partita vera. '
+    help = ('Gestisce gli iscritti alla prima lega della partita vera. Le altre leghe si gestiscono '
+            'dal sito; solo «reimposta» vale per gli account di qualsiasi lega. '
             'Le password generate sono stampate una sola volta.')
 
     def add_arguments(self, parser):
         actions = parser.add_subparsers(dest='azione', required=True, metavar='azione')
         add = actions.add_parser(
-            'aggiungi', help="Iscrive un giocatore (o aggiorna l'iscrizione esistente).")
+            'aggiungi', help="Iscrive un giocatore alla prima lega (o aggiorna l'iscrizione esistente).")
         add.add_argument('username')
         role = add.add_mutually_exclusive_group()
         role.add_argument('--gestore', action='store_true', dest='gestore', default=None,
                           help='Può chiudere le votazioni e pubblicare i risultati.')
         role.add_argument('--giocatore', action='store_false', dest='gestore',
                           help='Toglie il ruolo di gestore.')
+        role.add_argument('--in-attesa', action='store_true', dest='in_attesa',
+                          help="Crea solo l'account: sarà il giocatore a chiedere di entrare e "
+                               'il gestore della lega ad accettarlo dal sito.')
         add.add_argument('--gruppo', default=DEFAULT_GROUP,
                          help='Nome del gruppo se non ne esiste ancora uno (predefinito: %(default)s).')
         add.add_argument('--stagione', type=int, default=None,
                          help="Anno della stagione se non c'è una stagione aperta "
                               '(predefinito: anno corrente, a dicembre il successivo).')
         reset = actions.add_parser(
-            'reimposta', help='Genera una nuova password per un iscritto.')
+            'reimposta', help='Genera una nuova password per un account, di qualsiasi lega o di nessuna.')
         reset.add_argument('username')
         off = actions.add_parser(
-            'disattiva', help="Toglie l'accesso a un iscritto senza cancellarne i voti.")
+            'disattiva', help='Toglie un iscritto dalla prima lega senza cancellarne i voti, come la rimozione '
+                              'dal sito. Senza altre leghe può accedere solo per chiedere di entrare.')
         off.add_argument('username')
-        actions.add_parser('elenco', help='Elenca gli iscritti (senza password).')
+        owner = actions.add_parser(
+            'proprietario', help='Nomina il gestore della prima lega, che accetta e rimuove gli iscritti. '
+                                 'Non cambia chi chiude i voti e pubblica i risultati.')
+        owner.add_argument('username')
+        actions.add_parser('elenco', help='Elenca gli iscritti alla prima lega (senza password).')
 
     def handle(self, *args, **options):
         reason = demo_database_reason()
@@ -89,10 +98,14 @@ class Command(BaseCommand):
         if action == 'elenco':
             return self.list_members()
         with transaction.atomic():
-            if action == 'aggiungi':
+            if action == 'aggiungi' and options['in_attesa']:
+                self.add_account(options['username'])
+            elif action == 'aggiungi':
                 self.add(options)
             elif action == 'reimposta':
                 self.reset(options['username'])
+            elif action == 'proprietario':
+                self.set_owner(options['username'])
             else:
                 self.deactivate(options['username'])
 
@@ -113,18 +126,36 @@ class Command(BaseCommand):
 
     def membership(self, username):
         try:
-            return Membership.objects.select_related('user').get(
+            return Membership.objects.select_related('user', 'league').get(
                 league=self.group(), user__username=username)
         except Membership.DoesNotExist:
             raise CommandError(f'{username} non è iscritto al gruppo.') from None
 
+    def validate_username(self, username):
+        try:
+            get_user_model().username_validator(username)
+        except ValidationError as error:
+            raise CommandError(f'Nome utente non valido: {" ".join(error.messages)}') from None
+
+    def add_account(self, username):
+        self.validate_username(username)
+        league = self.group()
+        User = get_user_model()
+        if User.objects.filter(username=username).exists():
+            raise CommandError(f'{username} ha già un account.')
+        user = User(username=username)
+        password = new_password(user)
+        user.set_password(password)
+        user.save()
+        self.stdout.write(f'Creato l’account {username}, fuori dalla lega «{league.name}» finché '
+                          'il gestore non accetta la sua richiesta.')
+        self.stdout.write(f'Password (mostrata solo ora): {password}')
+
     def add(self, options):
         User = get_user_model()
         username = options['username']
-        try:
-            User.username_validator(username)
-        except ValidationError as error:
-            raise CommandError(f'Nome utente non valido: {" ".join(error.messages)}') from None
+        self.validate_username(username)
+        new_group = not League.objects.exists()
         league = self.group(options['gruppo'], create=True)
         self.ensure_season(options['stagione'])
         user = User.objects.filter(username=username).first()
@@ -137,8 +168,20 @@ class Command(BaseCommand):
         elif not user.is_active:
             user.is_active = True
             user.save(update_fields=['is_active'])
+        # Stesso limite del sito, con gli stessi blocchi: lega, poi account.
+        League.objects.select_for_update().get(pk=league.pk)
+        lock_user(user)
+        if at_league_limit(user) and not Membership.objects.filter(
+            user=user, league=league, active=True, historical_only=False,
+        ).exists():
+            raise CommandError(f'{username} fa già parte di {MAX_LEAGUES} leghe, il massimo per ogni utente.')
         member, created = Membership.objects.get_or_create(
             user=user, league=league, defaults={'manager': bool(options['gestore'])})
+        JoinRequest.objects.filter(user=user, league=league).delete()
+        if new_group:
+            league.owner = user
+            league.save(update_fields=['owner'])
+            self.stdout.write(f'{username} è il gestore della lega.')
         changed = []
         if member.historical_only:
             member.historical_only = False
@@ -167,10 +210,11 @@ class Command(BaseCommand):
                               'usa «reimposta» per generarne una nuova.')
 
     def reset(self, username):
-        member = self.membership(username)
-        if member.historical_only:
+        user = get_user_model().objects.filter(username=username).first()
+        if user is None:
+            raise CommandError(f'{username} non ha un account.')
+        if is_historical_account(user):
             raise CommandError('Iscritto solo nello storico: usa «aggiungi» per abilitarne l’accesso.')
-        user = member.user
         password = new_password(user)
         while user.check_password(password):  # praticamente impossibile, ma esplicito
             password = new_password(user)
@@ -181,9 +225,25 @@ class Command(BaseCommand):
 
     def deactivate(self, username):
         member = self.membership(username)
+        if member.league.owner_id == member.user_id:
+            raise CommandError(f'{username} è il gestore della lega: prima nominane un altro con «proprietario».')
         member.active = False
         member.save(update_fields=['active'])
-        self.stdout.write(f'{username} non può più accedere; voti e punti restano.')
+        self.stdout.write(f'{username} non è più nella lega; voti e punti restano.')
+        if member.user.is_active and not member.historical_only:
+            if user_leagues(member.user).exists():
+                self.stdout.write('Può ancora accedere alle altre leghe di cui fa parte.')
+            else:
+                self.stdout.write('Può ancora accedere, ma solo per chiedere di rientrare.')
+
+    def set_owner(self, username):
+        member = self.membership(username)
+        if not member.active or member.historical_only or not member.user.is_active:
+            raise CommandError(f'{username} non è un iscritto attivo: usa prima «aggiungi».')
+        league = member.league
+        league.owner = member.user
+        league.save(update_fields=['owner'])
+        self.stdout.write(f'{username} è il gestore della lega «{league.name}».')
 
     def list_members(self):
         league = League.objects.order_by('pk').first()
@@ -193,6 +253,7 @@ class Command(BaseCommand):
         season = Season.objects.filter(archived=False).order_by(F('year').desc(nulls_last=True), 'pk').first()
         self.stdout.write(f'Gruppo «{league.name}», stagione '
                           f'{season.selector if season else "non ancora creata"}')
+        self.stdout.write(f'Gestore della lega: {league.owner.username if league.owner else "non assegnato"}')
         members = (Membership.objects.filter(league=league)
                    .select_related('user').order_by('user__username'))
         for member in members:

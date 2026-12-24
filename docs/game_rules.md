@@ -6,7 +6,17 @@ Questa specifica descrive il gioco tra amici per il primo rilascio. Gli esempi s
 
 Il giocatore accede con il proprio account. Il nome mostrato deriva dal login. Solo gli iscritti alla lega possono partecipare e consultare la sua classifica e i suoi grafici. Il server ricava l'identità dall'account autenticato e verifica l'iscrizione anche sulle richieste dirette.
 
-Nell’MVP esiste un solo gruppo privato predefinito. Creazione, selezione e gestione di altre leghe sono rimandate. Il modello mantiene una chiave univoca per iscrizione e sessione così lo stesso utente potrà in futuro votare diversamente in gruppi diversi.
+Ogni lega ha un gestore, chi l'ha creata, che da Il mio account accetta le richieste di ingresso e rimuove gli iscritti. È un ruolo distinto dal gestore dei Gran Premi, che chiude i voti e pubblica i risultati. Chi ha un account ma non è nella lega vede solo la pagina per chiedere di entrare. Chi viene rimosso esce da classifiche e statistiche; i suoi voti e punti restano salvati e tornano se viene riammesso. Il gestore della lega e il gestore dei Gran Premi non si possono rimuovere dal sito.
+
+La lega aggrega classifiche e statistiche e non si iscrive alle stagioni: ogni utente decide per sé.
+
+Ogni utente già iscritto ad almeno una lega può crearne altre da Il mio account, scegliendone il nome, e ne diventa il gestore. Il gestore può rinominarla. I nomi sono unici, senza distinguere maiuscole e minuscole. Per entrare in una lega la si cerca per nome o nell'elenco e si chiede di entrare; i suoi dati si vedono solo dopo l'accettazione. Ogni utente può far parte di 5 leghe al massimo, comprese quelle che gestisce. L'invito da parte del gestore è rimandato a dopo l'MVP.
+
+Voti e iscrizioni alle stagioni sono separati per lega: chi fa parte di due leghe può fare scelte diverse in ciascuna. Calendario, scadenze e risultati ufficiali sono comuni. Il gestore dei Gran Premi li amministra dalla lega in cui ha quel ruolo; chi crea una lega non lo riceve.
+
+Un utente può uscire da una lega: voti e punti restano salvati e tornano se il gestore lo accetta di nuovo. Il gestore della lega non può uscire, può solo eliminarla, anche con altri iscritti, riscrivendone il nome. L'eliminazione è definitiva e cancella iscrizioni, voti, punti e richieste di quella lega. Non può uscire chi gestisce i Gran Premi, e non si può eliminare la lega di cui fa parte o in cui sono stati pubblicati risultati ufficiali, che sono comuni a tutte.
+
+Stagione, regole e lega si scelgono con gli stessi tre selettori in ogni pagina. Regole diverse da quelle della stagione ricalcolano i punti mostrati, anche nella pagina dei Gran Premi, e non cambiano quelli ufficiali.
 
 Fino alla chiusura di ogni singolo pronostico solo il suo autore può leggerlo. Il server applica la regola anche a API, pannello amministrativo e statistiche. Dopo Q1 si possono vedere le pole degli amici, mentre i podi restano segreti fino al giro di formazione. A Monaco entrambe le scelte si svelano a Q1.
 
@@ -21,7 +31,7 @@ Sprint e qualifiche sprint sono escluse. Ogni giocatore può modificare il propr
 
 ### Iscrizioni alle stagioni
 
-L'accesso alla lega permette di consultare tutte le stagioni. L'iscrizione a una stagione aperta è volontaria e si effettua dal banner della stagione oppure da Il mio account. Solo gli iscritti attivi alla stagione possono inviare e modificare pronostici. Il gestore può amministrare e partecipare alle stagioni aperte ed è iscritto automaticamente.
+L'accesso alla lega permette di consultare tutte le stagioni. L'iscrizione a una stagione aperta è volontaria e si effettua dal banner della stagione oppure da Il mio account. Solo gli iscritti attivi alla stagione possono inviare e modificare pronostici. Il gestore dei Gran Premi può amministrare e partecipare alle stagioni aperte ed è iscritto automaticamente; il gestore della lega si iscrive come gli altri.
 
 Il ritiro blocca i nuovi invii e lascia intatte le revisioni precedenti, i punti e i dati pubblici. I voti espressi prima del ritiro diventano pubblici alla consueta scadenza. In classifica il giocatore ritirato compare come DNF in fondo alla tabella, senza posizione o medaglia. Le sue scelte restano nelle statistiche. La reiscrizione riattiva lo stesso record e la posizione viene calcolata sui punti ottenuti. Una stagione archiviata è conclusa e le iscrizioni sono congelate.
 
