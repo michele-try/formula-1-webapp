@@ -1,8 +1,36 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 26 dicembre 2026 · Griglia di partenza
+
+**Pagina GP.** Sopra «Pronostici della lega», in una scheda con lo stile di quella del podio (scelta del proprietario), due file sfasate con posizione, colore squadra e sigla. Compare alla chiusura della pole; finché mancano i dati mostra «Griglia in attesa». Non assegna punti.
+
+**Fonti.** Jolpica, che comprende le correzioni finali; prima della gara OpenF1. Ada usa «Scarica griglia» in Gestione GP e lo ripete dopo una penalità o a gara finita. Il GP si abbina per data, mai per numero di round, perché i calendari differiscono.
+
+**Database.** La migrazione 0011 aggiunge solo la tabella `GridPosition`. Installata sul gruppo con backup; 7.242 righe esistenti invariate. Caricate 45 griglie, 24 del 2025 e 21 del 2026, con `griglia --anno 2025 2026`.
+
+**Verifica.** Backend, Frontend e QA effettivamente avviati. Griglie uguali alla fonte, 402 test e 12 test Chromium OK. Dopo il QA il Lead ha aggiunto un tetto di 20 secondi allo scaricamento e il rifiuto delle griglie con meno di metà dei partecipanti.
+
+**Bahrain 2026.** Il proprietario conferma che si è corso a Kuala Lumpur: data corretta al 4 ottobre, con backup, e griglia caricata. Le griglie sono ora 46. Le scadenze di voto importate restano quelle di aprile.
+
+**Aperto:** Abu Dhabi 2026 resta annullato e senza griglia per scelta del proprietario, perché mancano i pronostici del gruppo. Lo scaricamento tra qualifica e gara non è ancora provato su un weekend in corso.
+
+## 26 dicembre 2026 · Previsto e reale, assi da zero e menu dei piloti
+
+**Barre.** Nei due grafici assi e curve partono da (0,0): l'altezza della barra si legge sull'asse y e il numero in cima non serve più. Il punto (0,0) è solo disegno. Il proprietario ha confermato la scelta; con `ORIGIN = false` in `game/static/game/positions.js` torna l'aspetto precedente.
+
+**Barra del gruppo.** Nel secondo grafico deve essere la distanza dalla posizione vera, non dalla previsione del titolare. Il calcolo era già questo e non è cambiato; ora un test distingue le due definizioni.
+
+**Menu.** Solo piloti arrivati a podio o messi a podio da almeno un giocatore, con lo stesso menu dei Gran Premi: colore, cognome e sigla.
+
+**Verifica.** Data Science, Frontend e QA effettivamente avviati. Ricalcolo indipendente su una copia del gruppo, 3.200 punti senza differenze. Django check, 371 test e 9 test Chromium OK.
+
+**Aperto:** se manca il valore in x = 1, la curva ci passa sopra e può sembrare un dato. Telefono reale non provato.
+
 ## 24 dicembre 2026 · Previsto e reale, uscita ed eliminazione delle leghe
 
 **Previsto e reale.** In Statistiche due grafici per il pilota scelto dal menu: dove lo si era messo per ogni posizione vera, e dove è arrivato per ogni previsione. Il proprietario ha approvato formule, gruppo senza il titolare e statistica «Esatte». Definizioni in [analytics](analytics.md). Un ricalcolo separato sui dati del gruppo ha confrontato 5.616 punti senza differenze.
+
+**Distanza media.** Su richiesta del proprietario, barre dietro le curve con il valore in cima, senza secondo asse: mostrano l'errore assoluto medio, che la media delle posizioni nasconde quando errori opposti si compensano.
 
 **Leghe.** Tutta la gestione è nel menu a scomparsa «Gestione leghe» di Il mio account. Si può uscire da una lega conservando voti e punti; il gestore può eliminarla riscrivendone il nome. La lega che contiene il gestore dei Gran Premi non si può eliminare, perché i risultati ufficiali sono comuni. Nessuna migrazione.
 

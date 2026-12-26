@@ -2,7 +2,7 @@
 {% load static %}
 {% load i18n l10n %}
 {% block title %}{% translate 'Statistiche' %} · {% translate 'F1 tra amici' %}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=posizioni-v1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'game/analytics.css' %}?v=origine-v1">{% endblock %}
 {% block content %}
 <div class="eyebrow">{{ member.league.name }} · {{ season.selector }}</div>
 <h1>{% translate 'Statistiche' %}</h1>
@@ -296,19 +296,24 @@
         <p>{% translate 'Il primo grafico parte dal risultato: dove avevi messo il pilota quando è arrivato 1°, 2°, 3° o fuori dal podio. Sopra la diagonale lo sottovaluti, sotto lo sopravvaluti.' %}</p>
         <p>{% translate 'Il secondo parte dalla tua previsione: dove è arrivato davvero quando lo avevi messo 1°, 2°, 3° o fuori dal podio. Sopra la diagonale è arrivato più indietro di quanto pensavi, sotto più avanti.' %}</p>
         <p>{% translate 'Il gruppo sono gli altri giocatori della lega. L’area dei cerchi è proporzionale al numero di gare: fidati poco di quelli piccoli. La curva unisce i punti e non aggiunge dati.' %}</p>
+        <p>{% translate 'Le barre sono la distanza media tra previsione e posizione vera, senza segno: 0 vuol dire sempre esatta. Un cerchio sulla diagonale con una barra alta indica errori opposti che si compensano, non previsioni giuste.' %}</p>
+        <p>{% translate 'Nel secondo grafico la barra del gruppo misura l’errore del gruppo rispetto alla posizione vera, non la distanza dalla tua previsione.' %}</p>
+        <p class="position-origin" hidden>{% translate 'Le barre si leggono sull’asse verticale. Il tratto delle curve da 0 al primo punto è solo un aiuto visivo, non un dato.' %}</p>
         <p>{% translate '«Esatte» indica quante previsioni erano giuste. Agli estremi 1 e 4+ si può sbagliare da una parte sola, quindi le medie tendono verso il centro.' %}</p>
       </div>
     </details>
     {% if position_charts %}
     <div class="position-pick" hidden>
-      <label for="position-driver">{% translate 'Pilota' %}</label>
-      <select id="position-driver" autocomplete="off">
-        {% for pilot in position_charts %}<option value="{{ pilot.code }}"{% if pilot.code == position_default %} selected{% endif %}>{{ pilot.surname }} · {{ pilot.code }}</option>{% endfor %}
-      </select>
+      <label>
+        <span class="choice-label">{% translate 'Pilota' %}</span>
+        <select id="position-driver" data-driver-select autocomplete="off">
+          {% for pilot in position_charts %}<option value="{{ pilot.code }}"{% if pilot.code == position_default %} selected{% endif %} data-code="{{ pilot.code }}" data-name="{{ pilot.surname }}" data-color="{{ pilot.color }}" data-meta="{{ pilot.code }}">{{ pilot.surname }} · {{ pilot.code }}</option>{% endfor %}
+        </select>
+      </label>
     </div>
     <noscript><p class="stats-note">{% translate 'Questi due grafici richiedono JavaScript.' %}</p></noscript>
     <div class="position-plots" hidden
-         data-predicted="{% translate 'Previsto' %}" data-real="{% translate 'Reale' %}" data-races="{% translate 'Gare' %}"
+         data-predicted="{% translate 'Previsto' %}" data-real="{% translate 'Reale' %}" data-races="{% translate 'Gare' %}" data-distance="{% translate 'Distanza media' %}"
          data-exact="{% translate 'Esatte' %}" data-of="{% translate 'su' %}" data-out="{% translate 'fuori dal podio' %}"
          data-position="{% translate 'Posizione' %}" data-none="{% translate 'Nessuna gara da mostrare per questo pilota.' %}">
       <figure data-chart="truth" data-prefix="{% translate 'Arrivato' %}">
@@ -317,6 +322,7 @@
           <li class="is-own" data-series="own" data-value="predicted">{% translate 'Tu' %}</li>
           <li class="is-group" data-series="group" data-value="predicted">{% translate 'Gruppo' %}</li>
           <li class="is-diagonal">{% translate 'Previsione perfetta' %}</li>
+          <li class="is-distance">{% translate 'Distanza media' %}</li>
         </ul>
         <div class="position-canvas" data-x="{% translate 'Posizione reale' %}" data-y="{% translate 'Previsione media' %}"></div>
       </figure>
@@ -326,6 +332,7 @@
           <li class="is-real" data-series="real" data-value="real">{% translate 'Realtà' %}</li>
           <li class="is-group" data-series="group" data-value="predicted">{% translate 'Gruppo' %}</li>
           <li class="is-diagonal">{% translate 'Previsione perfetta' %}</li>
+          <li class="is-distance">{% translate 'Distanza media' %}</li>
         </ul>
         <div class="position-canvas" data-x="{% translate 'La tua previsione' %}" data-y="{% translate 'Posizione media' %}"></div>
       </figure>
@@ -404,6 +411,7 @@
   </section>
 </div>
 <script src="{% static 'game/charts.js' %}?v=plot-tip-v6" defer></script>
-<script src="{% static 'game/positions.js' %}?v=posizioni-v1" defer></script>
+<script src="{% static 'game/driver-select.js' %}?v=piloti-v2" data-required="{% translate 'Scegli un pilota.' %}" defer></script>
+<script src="{% static 'game/positions.js' %}?v=origine-v1" defer></script>
 <script src="{% static 'game/versus.js' %}" defer></script>
 {% endblock %}

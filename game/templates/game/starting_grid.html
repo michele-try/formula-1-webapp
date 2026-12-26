@@ -1,0 +1,28 @@
+{# Un'unica lista in ordine di posizione: sono le colonne CSS a disporla su due file sfasate. #}
+{% load i18n %}
+<section class="card starting-grid" aria-labelledby="griglia">
+  <div class="session-head">
+    <h2 id="griglia">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V4h7v5M3 4v5M14 14V9h7v5M3 20v-5h7v5"/></svg>
+      {% translate 'Griglia di partenza' %}
+    </h2>
+  </div>
+  {% if grid.places %}
+    <div class="grid-scroll" role="group" aria-label="{% translate 'Posizioni in griglia, scorrevoli in orizzontale' %}" tabindex="0">
+      <ol class="grid-slots" role="list">
+        {% for place in grid.places %}
+          <li value="{{ place.position }}" class="grid-slot{% if place.back %} back{% endif %}" style="--col: {{ place.column }}; --c: {{ place.entry.color }}" title="{{ place.position }} · {{ place.entry.driver.short_name }}{% if place.entry.team %} · {{ place.entry.team.name }}{% endif %}">
+            <span class="grid-position">{{ place.position }}</span>
+            <span class="grid-car">
+              <i class="swatch" aria-hidden="true"></i>
+              <span class="grid-code">{{ place.entry.driver.code }}</span>
+              <span class="sr-only">{{ place.entry.driver.short_name }}{% if place.entry.team %}, {{ place.entry.team.name }}{% endif %}</span>
+            </span>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+  {% else %}
+    <p class="grid-waiting">{% translate 'Griglia in attesa' %}</p>
+  {% endif %}
+</section>

@@ -1360,8 +1360,8 @@ class PositionChartTests(AnalyticsBase):
         return next(p for p in report(member, season)['position_charts'] if p['code'] == code)
 
     @staticmethod
-    def point(y, races, hits, votes):
-        return dict(y=y, races=races, hits=hits, votes=votes)
+    def point(y, races, hits, votes, distance):
+        return dict(y=y, races=races, hits=hits, votes=votes, distance=distance)
 
     def test_hand_computed_points(self):
         self.play()
@@ -1369,34 +1369,92 @@ class PositionChartTests(AnalyticsBase):
         point = self.point
         nor = self.pilot(self.ada, self.season, 'NOR')
         self.assertEqual(nor['truth'], dict(
-            own=[point(1, 1, 1, 1), point(1, 1, 0, 1), None, None],
-            group=[point(2, 1, 0, 1), None, None, None]))
+            own=[point(1, 1, 1, 1, 0), point(1, 1, 0, 1, 1), None, None],
+            group=[point(2, 1, 0, 1, 1), None, None, None]))
         self.assertEqual(nor['guess'], dict(
-            real=[point(1.5, 2, 1, 2), None, None, None], group=[point(2, 1, 0, 1), None, None, None]))
+            real=[point(1.5, 2, 1, 2, .5), None, None, None], group=[point(2, 1, 0, 1, 1), None, None, None]))
         lec = self.pilot(self.ada, self.season, 'LEC')
-        self.assertEqual(lec['truth']['own'], [None, None, point(2, 1, 0, 1), point(2, 1, 0, 1)])
-        self.assertEqual(lec['guess']['real'], [None, point(3.5, 2, 0, 2), None, None])
+        self.assertEqual(lec['truth']['own'], [None, None, point(2, 1, 0, 1, 1), point(2, 1, 0, 1, 2)])
+        self.assertEqual(lec['guess']['real'], [None, point(3.5, 2, 0, 2, 1.5), None, None])
         # HAM mai scelto da ada: previsto fuori dal podio in entrambe le gare.
         ham = self.pilot(self.ada, self.season, 'HAM')
-        self.assertEqual(ham['truth']['own'], [None, None, point(4, 1, 0, 1), point(4, 1, 1, 1)])
-        self.assertEqual(ham['guess']['real'], [None, None, None, point(3.5, 2, 1, 2)])
-        self.assertEqual(ham['guess']['group'], [None, None, None, point(3, 1, 0, 1)])
+        self.assertEqual(ham['truth']['own'], [None, None, point(4, 1, 0, 1, 1), point(4, 1, 1, 1, 0)])
+        self.assertEqual(ham['guess']['real'], [None, None, None, point(3.5, 2, 1, 2, .5)])
+        self.assertEqual(ham['guess']['group'], [None, None, None, point(3, 1, 0, 1, 1)])
+
+    def test_opposite_errors_do_not_cancel_out(self):
+        # Previsto 1 e poi 3, sempre arrivato 2: la media è sulla diagonale, la distanza no.
+        self.submit(self.ada, self.race, self.data(self.race, P1='NOR', P2='LEC', P3='VER'))
+        self.submit(self.ada, self.joint_race, {
+            **self.data(self.joint_pole, pole='NOR'), **self.data(self.joint_race, P1='VER', P2='LEC', P3='NOR')})
+        for session in (self.race, self.joint_race):
+            self.close(session)
+            publish(self.ada, session, self.data(session, P1='VER', P2='NOR', P3='LEC'))
+        nor = self.pilot(self.ada, self.season, 'NOR')
+        self.assertEqual(nor['truth']['own'][1], self.point(2, 2, 0, 2, 1))
+
+    def test_group_guess_distance_is_from_the_true_position(self):
+        # Ada mette NOR sempre 1. Bruno: 2 con NOR arrivato 4, poi 3 con NOR arrivato 1.
+        self.submit(self.ada, self.race, self.data(self.race, P1='NOR', P2='LEC', P3='VER'))
+        self.submit(self.bruno, self.race, self.data(self.race, P1='LEC', P2='NOR', P3='VER'))
+        for player, podium in ((self.ada, dict(P1='NOR', P2='LEC', P3='VER')),
+                               (self.bruno, dict(P1='LEC', P2='VER', P3='NOR'))):
+            self.submit(player, self.joint_race, {
+                **self.data(self.joint_pole, pole='NOR'), **self.data(self.joint_race, **podium)})
+        self.close(self.race)
+        self.close(self.joint_race)
+        publish(self.ada, self.race, self.data(self.race, P1='LEC', P2='VER', P3='HAM'))
+        publish(self.ada, self.joint_race, self.data(self.joint_race, P1='NOR', P2='VER', P3='LEC'))
+        # Dalla posizione vera: (|2-4| + |3-1|) / 2 = 2.
+        # Dalla previsione di ada sarebbe (|2-1| + |3-1|) / 2 = 1,5; tra le due medie, 0.
+        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['group'],
+                         [self.point(2.5, 2, 0, 2, 2), None, None, None])
+
+    def test_only_drivers_chosen_or_on_the_podium_are_listed(self):
+        self.submit(self.ada, self.race, self.data(self.race, P1='NOR', P2='LEC', P3='VER'))
+        self.submit(self.bruno, self.race, self.data(self.race, P1='LEC', P2='NOR', P3='HAM'))
+        self.submit(self.bruno, self.joint_race, {
+            **self.data(self.joint_pole, pole='NOR'), **self.data(self.joint_race, P1='RUS', P2='NOR', P3='LEC')})
+        self.close(self.race)
+        publish(self.ada, self.race, self.data(self.race, P1='NOR', P2='VER', P3='PIA'))
+
+        def check(*codes):
+            # HAM scelto solo da bruno e mai a podio, PIA a podio e mai scelto: per entrambi i giocatori.
+            for member in (self.ada, self.bruno):
+                data = report(member, self.season)
+                self.assertEqual({p['code'] for p in data['position_charts']}, set(codes))
+                self.assertIn(data['position_default'], codes)
+
+        # RUS è scelto da bruno solo nella seconda gara: escluso finché è aperta o senza risultato.
+        check('NOR', 'LEC', 'VER', 'HAM', 'PIA')
+        self.close(self.joint_race)
+        check('NOR', 'LEC', 'VER', 'HAM', 'PIA')
+        self.finish()
+        check('NOR', 'LEC', 'VER', 'HAM', 'PIA', 'RUS')
+
+    def test_driver_color_is_the_team_color(self):
+        self.play()
+        for code in ('NOR', 'LEC'):
+            team = self.race.entries.get(driver__code=code).team
+            team.color = {'NOR': '#123456', 'LEC': '#ABCDEF'}[code]
+            team.save()
+            self.assertEqual(self.pilot(self.ada, self.season, code)['color'], team.color)
 
     def test_group_excludes_the_viewer_and_unvoted_races_do_not_count(self):
         self.play()
         self.finish()
         nor = self.pilot(self.bruno, self.season, 'NOR')
-        self.assertEqual(nor['truth']['own'], [self.point(2, 1, 0, 1), None, None, None])
-        self.assertEqual(nor['truth']['group'], [self.point(1, 1, 1, 1), self.point(1, 1, 0, 1), None, None])
-        self.assertEqual(nor['guess']['real'], [None, self.point(1, 1, 0, 1), None, None])
-        self.assertEqual(nor['guess']['group'], [None, self.point(1, 1, 1, 1), None, None])
+        self.assertEqual(nor['truth']['own'], [self.point(2, 1, 0, 1, 1), None, None, None])
+        self.assertEqual(nor['truth']['group'], [self.point(1, 1, 1, 1, 0), self.point(1, 1, 0, 1, 1), None, None])
+        self.assertEqual(nor['guess']['real'], [None, self.point(1, 1, 0, 1, 1), None, None])
+        self.assertEqual(nor['guess']['group'], [None, self.point(1, 1, 1, 1, 0), None, None])
 
     def test_only_official_races_the_driver_took_part_in(self):
         self.play()  # la seconda gara è chiusa ma senza risultato
-        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1))
+        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1, 0))
         self.finish()
         self.joint_race.entries.filter(driver__code='NOR').update(status=SessionEntry.WITHDRAWN)
-        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1))
+        self.assertEqual(self.pilot(self.ada, self.season, 'NOR')['guess']['real'][0], self.point(1, 1, 1, 1, 0))
         cancel_session(self.ada, self.race)
         self.assertNotIn('NOR', [p['code'] for p in report(self.ada, self.season)['position_charts']])
 
@@ -1412,4 +1470,4 @@ class PositionChartTests(AnalyticsBase):
         self.assertEqual(names, sorted(names))
         page = self.client.get(reverse('dashboard'))
         self.assertContains(page, 'id="position-data"')
-        self.assertContains(page, '<option value="LEC" selected>')
+        self.assertRegex(page.content.decode(), r'<option value="LEC" selected[ >]')

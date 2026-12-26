@@ -530,22 +530,81 @@ class SeasonBrowserTest(StaticLiveServerTestCase):
                     page.goto(self.live_server_url + reverse('dashboard'))
                     card, tip = page.locator('#previsto-reale'), page.locator('.plot-tip')
                     self.assertEqual(card.locator('.diagonal').count(), 2)
-                    page.select_option('#position-driver', 'NOR')
+                    # Il menu è quello dei Gran Premi: colore, cognome e sigla.
+                    menu = card.get_by_role('combobox', name='Pilota')
+                    menu.click()
+                    option = card.get_by_role('option', name='NOR, Norris')
+                    self.assertEqual(option.locator('.ds-name').inner_text(), 'Norris')
+                    self.assertEqual(option.locator('.ds-meta').inner_text(), 'NOR')
+                    color = next(p['color'] for p in page.evaluate(
+                        'JSON.parse(document.getElementById("position-data").textContent)') if p['code'] == 'NOR')
+                    self.assertEqual(
+                        option.locator('.swatch').evaluate('mark => getComputedStyle(mark).backgroundColor'),
+                        'rgb({}, {}, {})'.format(*bytes.fromhex(color[1:])))
+                    box = card.get_by_role('listbox').bounding_box()
+                    self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= width)
+                    option.click()
+                    self.assertEqual(page.locator('#position-driver').input_value(), 'NOR')
+                    self.assertIn('Norris', menu.inner_text())
                     truth, guess = (card.locator(f'[data-chart={name}]') for name in ('truth', 'guess'))
                     self.assertEqual([truth.locator('.marker').count(), guess.locator('.marker').count()], [2, 2])
                     truth.locator('.marker.is-group').hover()
                     self.assertEqual(tip.inner_text().split('\n'),
-                                     ['Gruppo · Arrivato: P1', 'Previsto', '2,0', 'Gare', '1', 'Esatte', '0 su 1 (0%)'])
+                                     ['Gruppo · Arrivato: P1', 'Previsto', '2,0', 'Distanza media', '1,0', 'Gare', '1', 'Esatte', '0 su 1 (0%)'])
                     guess.locator('.marker.is-real').focus()
                     self.assertEqual(tip.inner_text().split('\n'),
-                                     ['Realtà · Previsto da te: P1', 'Reale', '1,0', 'Gare', '1', 'Esatte', '1 su 1 (100%)'])
+                                     ['Realtà · Previsto da te: P1', 'Reale', '1,0', 'Distanza media', '0,0', 'Gare', '1', 'Esatte', '1 su 1 (100%)'])
+                    # Curve e diagonale partono dall'incrocio degli assi; l'origine non è un punto.
+                    self.assertEqual(card.locator('.distance-value').count(), 0)
+                    for chart in (truth, guess):
+                        shape = chart.locator('svg').evaluate('''plot => {
+                            const zero = (axis) => [...plot.querySelectorAll('.grid')]
+                                .find(line => line.getAttribute(axis + '1') === line.getAttribute(axis + '2'))
+                                .getAttribute(axis + '1');
+                            return {
+                                origin: [zero('x'), zero('y')].map(Number),
+                                curves: [...plot.querySelectorAll('.curve')].map(path => {
+                                    const start = path.getPointAtLength(0);
+                                    return [start.x, start.y];
+                                }),
+                                labels: [...plot.querySelectorAll('text')].filter(t => t.textContent === '0').length,
+                            };
+                        }''')
+                        self.assertEqual(len(shape['curves']), 2)
+                        for start in shape['curves']:
+                            for value, expected in zip(start, shape['origin']):
+                                self.assertAlmostEqual(value, expected, places=1)
+                        self.assertEqual(shape['labels'], 2)
+                    # Distanza 0: barra piatta sull'asse. Distanza 1: barra dall'asse fino alla tacca 1.
+                    ticks = truth.locator('.grid').evaluate_all('''lines => lines
+                        .filter(line => line.getAttribute('y1') === line.getAttribute('y2'))
+                        .map(line => Number(line.getAttribute('y1')))''')
+                    self.assertEqual(len(ticks), 5)
+                    for kind, distance in (('is-own', 0), ('is-group', 1)):
+                        top, size = truth.locator(f'.distance.{kind}').evaluate(
+                            "bar => [bar.y.baseVal.value, bar.height.baseVal.value]")
+                        self.assertAlmostEqual(top, ticks[distance], places=2)
+                        self.assertAlmostEqual(top + size, ticks[0], places=2)
+                    # Sulla barra la finestra riguarda solo la sua curva.
+                    truth.locator('.distance.is-group').scroll_into_view_if_needed()
+                    bar = truth.locator('.distance.is-group').bounding_box()
+                    page.mouse.move(bar['x'] + bar['width'] - 2, bar['y'] + bar['height'] - 4)
+                    self.assertIn('Gruppo · Arrivato: P1', tip.inner_text())
                     # Il menu sostituisce il pilota nei due grafici e nella tabella.
-                    page.select_option('#position-driver', 'HAM')
+                    # Da tastiera: ricerca per lettera e Invio.
+                    menu.focus()
+                    page.keyboard.type('ham')
+                    self.assertEqual(menu.get_attribute('aria-expanded'), 'true')
+                    page.keyboard.press('Enter')
+                    self.assertEqual(page.locator('#position-driver').input_value(), 'HAM')
+                    self.assertEqual(menu.get_attribute('aria-expanded'), 'false')
                     self.assertFalse(tip.is_visible())
                     label = truth.locator('.marker.is-own').get_attribute('aria-label')
                     self.assertIn('Arrivato: P2. Previsto: 4,0', label)
                     card.locator('.position-values summary').click()
                     self.assertIn('4,0', card.locator('.position-values table').first.inner_text())
+                    card.locator('.stat-guide summary').click()
+                    self.assertTrue(card.locator('.position-origin').is_visible())
                     self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                     self.assertEqual(errors, [])
             browser.close()

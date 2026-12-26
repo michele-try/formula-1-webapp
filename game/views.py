@@ -16,7 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from django.views.i18n import set_language
 
-from . import services
+from . import grid, services
 from .circuits import flag_svg, track_for
 from .models import (
     Driver, Membership, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry, SessionResult, Team,
@@ -434,6 +434,7 @@ def render_weekend(request, member, season, weekend_id, *, status=200, pending_w
         member, context['weekend'], pending_window, request.POST, context['scoring_rule_code'],
     )
     context['league'] = league_table(context['windows'], member)
+    context.update(grid.weekend_context(member, context['weekend']))
     context['track'] = track_for(context['weekend'])
     if member.manager and not season.archived:
         entries = SessionEntry.objects.filter(session__weekend=context['weekend'])
@@ -455,7 +456,7 @@ def weekend(request, member, season, weekend_id=None):
 # Operazioni del gestore sulla singola sessione, inviate al percorso del risultato.
 SESSION_OPERATIONS = {
     'annulla', 'ripristina', 'sostituisci', 'annulla-sostituzione',
-    'correggi-cognome', 'correggi-colore',
+    'correggi-cognome', 'correggi-colore', 'griglia',
 }
 
 
@@ -532,6 +533,8 @@ def change_weekend(request, member, season, action, window_id=None, session_id=N
         elif action in ('correggi-cognome', 'correggi-colore'):
             correct_display(session, action, request.POST)
             success = gettext('Anagrafica aggiornata.')
+        elif action == 'griglia':
+            success = grid.download(member, session)
         else:
             services.publish(member, session, request.POST)
             success = gettext('Risultato pubblicato. Punteggi aggiornati.')

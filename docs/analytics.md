@@ -54,7 +54,7 @@ Con $T_d = 0$ il potenziale è 0. Un pilota mai scelto non ha valore («—»), 
 
 ## Previsto e reale per pilota
 
-Due grafici con lo stesso menu del pilota. Contano solo i podi chiusi, non annullati e con risultato ufficiale, della stagione e della lega selezionate, in cui il pilota ha corso. La pole è esclusa. Per la gara $r$, $t_r$ è la posizione vera e $p_{i,r}$ quella prevista dal giocatore $i$: valgono 1, 2, 3, oppure 4 («4+») fuori dal podio. $R_i$ sono le gare votate da $i$. Il gruppo $G$ sono gli altri giocatori, senza il titolare.
+Due grafici con lo stesso menu del pilota. Contano solo i podi chiusi, non annullati e con risultato ufficiale, della stagione e della lega selezionate, in cui il pilota ha corso. La pole è esclusa. Il menu elenca solo i piloti che in queste gare sono arrivati sul podio almeno una volta, o che almeno un giocatore della lega, titolare compreso, ha messo sul podio; i voti di gare aperte o senza risultato non contano. Per la gara $r$, $t_r$ è la posizione vera e $p_{i,r}$ quella prevista dal giocatore $i$: valgono 1, 2, 3, oppure 4 («4+») fuori dal podio. $R_i$ sono le gare votate da $i$. Il gruppo $G$ sono gli altri giocatori, senza il titolare.
 
 Quando è arrivato (x = posizione vera):
 
@@ -64,7 +64,15 @@ Quando lo avevi messo (x = previsione del titolare):
 
 $$y_{realtà}(x)=\operatorname{media}\{t_r : r\in R_{tu},\ p_{tu,r}=x\} \qquad y_{gruppo}(x)=\operatorname{media}\{p_{i,r} : i\in G,\ r\in R_i\cap R_{tu},\ p_{tu,r}=x\}$$
 
-L'area dei cerchi è proporzionale al numero di gare con almeno un'osservazione, con la stessa scala nei due grafici. «Esatte» conta le previsioni uguali alla posizione vera. Un valore mai osservato non ha punto. La curva è una cubica monotona: passa per i punti e non crea massimi o minimi nuovi. La diagonale è la previsione perfetta. Agli estremi 1 e 4+ l'errore è possibile in una sola direzione, quindi le medie tendono verso il centro anche senza un'abitudine sbagliata.
+Le barre dietro le curve sono la distanza assoluta media tra previsione e posizione vera, sulle stesse osservazioni del punto corrispondente:
+
+$$D(x)=\operatorname{media}\,|p_{i,r}-t_r|$$
+
+Per il titolare è anche la distanza media da x in entrambi i grafici. Per il gruppo nel secondo grafico è l'errore rispetto alla posizione vera, non rispetto alla previsione del titolare: scelta del proprietario. Serve perché la media delle posizioni compensa errori opposti: un punto può stare sulla diagonale senza alcuna previsione esatta. Il massimo è 3 con posizione vera 1 o 4+, 2 con 2 o 3. Gli assi partono da 0: le barre poggiano su y = 0 e la loro altezza si legge sull'asse y, senza numero in cima. Il valore resta nella finestra e nella tabella.
+
+Entrambe le curve partono da un punto (0,0) di solo disegno: non è un'osservazione e non entra nei calcoli. L'interruttore `ORIGIN` in `game/static/game/positions.js`, messo a `false`, ripristina gli assi da 0,6, le curve senza origine e i numeri sulle barre.
+
+L'area dei cerchi è proporzionale al numero di gare con almeno un'osservazione, con la stessa scala nei due grafici. «Esatte» conta le previsioni uguali alla posizione vera. Un valore mai osservato non ha punto. La curva è una cubica monotona: passa per i punti, origine compresa, e non crea massimi o minimi nuovi. La diagonale è la previsione perfetta. Agli estremi 1 e 4+ l'errore è possibile in una sola direzione, quindi le medie tendono verso il centro anche senza un'abitudine sbagliata.
 
 ## Anticipo del voto
 

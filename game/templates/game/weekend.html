@@ -144,6 +144,8 @@
     {% endfor %}
   </div>
 
+  {% if grid %}{% include 'game/starting_grid.html' %}{% endif %}
+
   <section class="card league" aria-labelledby="lega">
     <h2 id="lega">{% translate 'Pronostici della lega' %}</h2>
     {% if league %}
@@ -288,6 +290,15 @@
             {% endif %}
           {% endfor %}
         {% endfor %}
+        {% if grid_session %}
+          <form class="manage-block" method="post" action="{% url 'publish' grid_session.pk %}">
+            {% csrf_token %}{% include 'game/form_context.html' %}
+            <input type="hidden" name="operazione" value="griglia">
+            <h4>{% translate 'Griglia di partenza' %}</h4>
+            <p class="hint">{% translate 'Si può ripetere dopo una penalità o a gara finita: vale l’ultima griglia scaricata.' %}</p>
+            <button type="submit">{% translate 'Scarica griglia' %}</button>
+          </form>
+        {% endif %}
       </section>
       <section class="manage-group" aria-labelledby="gestione-partecipanti">
         <h3 id="gestione-partecipanti">{% translate 'Piloti che non partecipano' %}</h3>

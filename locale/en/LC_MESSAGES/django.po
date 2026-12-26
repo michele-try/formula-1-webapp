@@ -1570,3 +1570,82 @@ msgid "%(total)s richiesta in attesa"
 msgid_plural "%(total)s richieste in attesa"
 msgstr[0] "%(total)s pending request"
 msgstr[1] "%(total)s pending requests"
+
+msgid "Distanza media"
+msgstr "Average distance"
+
+msgid "Le barre sono la distanza media tra previsione e posizione vera, senza segno: 0 vuol dire sempre esatta. Un cerchio sulla diagonale con una barra alta indica errori opposti che si compensano, non previsioni giuste."
+msgstr "The bars are the average distance between prediction and actual position, ignoring its sign: 0 means always exact. A circle on the diagonal with a tall bar means opposite errors cancelling out, not correct predictions."
+
+msgid "Nel secondo grafico la barra del gruppo misura l’errore del gruppo rispetto alla posizione vera, non la distanza dalla tua previsione."
+msgstr "In the second chart the group's bar measures the group's error against the actual position, not its distance from your prediction."
+
+msgid "Le barre si leggono sull’asse verticale. Il tratto delle curve da 0 al primo punto è solo un aiuto visivo, non un dato."
+msgstr "Read the bars on the vertical axis. The stretch of each curve from 0 to the first point is only a visual aid, not data."
+
+msgid "Griglia di partenza"
+msgstr "Starting grid"
+
+msgid "Posizioni in griglia, scorrevoli in orizzontale"
+msgstr "Grid positions, scrollable sideways"
+
+msgid "Griglia in attesa"
+msgstr "Awaiting the grid"
+
+msgid "Si può ripetere dopo una penalità o a gara finita: vale l’ultima griglia scaricata."
+msgstr "You can repeat this after a penalty or once the race is over: the latest download counts."
+
+msgid "Scarica griglia"
+msgstr "Download grid"
+
+#, python-format
+msgid "%(source)s non risponde o ha inviato dati non validi. Riprova più tardi."
+msgstr "%(source)s is not responding or sent invalid data. Try again later."
+
+#, python-format
+msgid "Più gare intorno al %(date)s: griglia non abbinata."
+msgstr "More than one race around %(date)s: grid not matched."
+
+msgid "La griglia ricevuta è vuota o incoerente. Nessuna modifica salvata."
+msgstr "The grid received is empty or inconsistent. No changes saved."
+
+#, python-format
+msgid "Piloti in griglia ma non tra i partecipanti alla gara: %(codes)s. Aggiorna i partecipanti e riprova. Nessuna modifica salvata."
+msgstr "Drivers on the grid but not among the race entrants: %(codes)s. Update the entrants and try again. No changes saved."
+
+msgid "Griglia non prevista per questa sessione."
+msgstr "This session has no starting grid."
+
+msgid "La griglia si scarica dopo la chiusura della pole."
+msgstr "The grid can be downloaded once pole voting has closed."
+
+msgid "Il GP non ha una data: griglia non abbinabile."
+msgstr "This GP has no date: the grid cannot be matched."
+
+msgid "Jolpica non risponde: la griglia già salvata resta invariata. Riprova più tardi."
+msgstr "Jolpica is not responding: the saved grid is unchanged. Try again later."
+
+#, python-format
+msgid "Nessuna gara trovata intorno al %(date)s: controlla la data del GP."
+msgstr "No race found around %(date)s: check the GP date."
+
+msgid "La griglia non è ancora pubblicata. Riprova più tardi."
+msgstr "The grid has not been published yet. Try again later."
+
+msgid "Il GP è cambiato durante lo scaricamento. Riprova."
+msgstr "The GP changed during the download. Try again."
+
+#, python-format
+msgid "Griglia salvata: %(count)s posizioni da %(source)s."
+msgstr "Grid saved: %(count)s positions from %(source)s."
+
+#, python-format
+msgid "Griglia già aggiornata: %(count)s posizioni da %(source)s."
+msgstr "Grid already up to date: %(count)s positions from %(source)s."
+
+#, python-format
+msgid "Senza posizione: %(codes)s."
+msgstr "No position: %(codes)s."
+
+msgid "Dopo la gara scaricala di nuovo per le correzioni finali."
+msgstr "Download it again after the race for the final corrections."

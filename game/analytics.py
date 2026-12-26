@@ -428,6 +428,9 @@ def _position_charts(races, results, votes, member_pk):
     titolare dentro, in guess la curva si avvicinerebbe alla bisettrice per costruzione.
     Contano le gare con podio ufficiale completo corse dal pilota e votate dal giocatore;
     un pilota non scelto è previsto fuori dal podio. Ogni punto è None senza osservazioni.
+    In elenco resta solo chi, in queste gare, è arrivato o è stato messo sul podio da qualcuno.
+    La distanza è la media di |previsione - posizione vera|: a differenza della media delle
+    posizioni, errori opposti non si compensano.
     """
     places = {slot: i for i, slot in enumerate(SLOTS['race'], 1)}
     out = len(places) + 1
@@ -455,35 +458,38 @@ def _position_charts(races, results, votes, member_pk):
         }))
 
     def point(races_here, observations):
-        """observations: coppie (valore, esatta). races_here: gare con almeno un'osservazione."""
+        """observations: coppie (valore, errore assoluto). races_here: gare con almeno un'osservazione."""
         if not observations:
             return None
         return dict(y=sum(value for value, _ in observations) / len(observations), races=races_here,
-                    hits=sum(hit for _, hit in observations), votes=len(observations))
+                    distance=sum(error for _, error in observations) / len(observations),
+                    hits=sum(not error for _, error in observations), votes=len(observations))
 
     def others(rows):
         rows = [(true, [place for pk, place in votes_.items() if pk != member_pk]) for true, votes_ in rows]
         return point(sum(bool(places_) for _, places_ in rows),
-                     [(place, place == true) for true, places_ in rows for place in places_])
+                     [(place, abs(place - true)) for true, places_ in rows for place in places_])
 
     charts = []
     for code, pilot in pilots.items():
         rows = history[code]
+        if not any(place < out for true, votes_ in rows for place in (true, *votes_.values())):
+            continue
         mine = [(true, votes_) for true, votes_ in rows if member_pk in votes_]
         grid = range(1, out + 1)
         when_true = {x: [row for row in rows if row[0] == x] for x in grid}
         when_guess = {x: [row for row in mine if row[1][member_pk] == x] for x in grid}
         charts.append(dict(
-            code=code, surname=pilot['surname'],
+            code=code, surname=pilot['surname'], color=pilot['color'],
             picks=sum(len(when_guess[x]) for x in places.values()),
             podiums=sum(len(when_true[x]) for x in places.values()),
             truth=dict(
-                own=[point(len(own), [(row[1][member_pk], row[1][member_pk] == x) for row in own])
+                own=[point(len(own), [(row[1][member_pk], abs(row[1][member_pk] - x)) for row in own])
                      for x in grid for own in [[row for row in when_true[x] if member_pk in row[1]]]],
                 group=[others(when_true[x]) for x in grid],
             ),
             guess=dict(
-                real=[point(len(when_guess[x]), [(row[0], row[0] == x) for row in when_guess[x]]) for x in grid],
+                real=[point(len(when_guess[x]), [(row[0], abs(row[0] - x)) for row in when_guess[x]]) for x in grid],
                 group=[others(when_guess[x]) for x in grid],
             ),
         ))

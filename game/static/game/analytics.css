@@ -408,9 +408,13 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
 }
 
 /* Previsto e reale: due grafici quadrati con un solo menu del pilota. */
-.position-pick { display: flex; align-items: center; gap: .6rem; margin: .5rem 0 1rem; font-size: .9rem }
-.position-pick label { color: var(--muted); font-weight: 600 }
-.position-pick select { width: min(16rem, 100%); min-height: 2.5rem; padding: .35rem 32px .35rem .6rem }
+.position-pick { margin: .5rem 0 1rem; font-size: .9rem }
+.position-pick label { display: flex; align-items: center; gap: .6rem }
+.position-pick .choice-label { margin: 0; color: var(--muted); font-weight: 600 }
+.position-pick .ds { flex: 0 1 16rem }
+/* driver-select.js passa il colore in --c, i campioni di queste pagine in --team. */
+.position-pick .ds .swatch { --team: var(--c); width: 1em; height: 1em }
+.position-pick select:not(.ds-native) { width: min(16rem, 100%); min-height: 2.5rem; padding: .35rem 32px .35rem .6rem }
 .position-pick[hidden], .position-plots[hidden] { display: none }
 .position-values { margin-top: 1rem }
 .position-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2rem }
@@ -433,6 +437,10 @@ th[aria-sort="descending"] .sort-icon::after { content: "▼"; color: var(--ink)
 .position-canvas .marker { fill: var(--series); fill-opacity: .75; stroke: white; stroke-width: 2; cursor: pointer }
 /* Il gruppo è un anello: a valori uguali lascia vedere l'altro cerchio. */
 .position-canvas .marker.is-group { fill: white; fill-opacity: .35; stroke: var(--series); stroke-width: 2.5 }
+.position-canvas .distance { fill: var(--series); fill-opacity: .16; stroke: var(--series); stroke-opacity: .35 }
+.position-canvas .distance.active { fill-opacity: .4; stroke-opacity: 1 }
+.position-canvas .distance-value { fill: var(--ink); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 3px; stroke-linejoin: round; pointer-events: none }
+.position-key .is-distance::before { width: .8rem; height: .8rem; border: 1px solid var(--muted); background: rgb(96 99 109 / 16%) }
 .position-canvas .marker:focus { outline: none }
 .position-canvas .marker:focus-visible, .position-canvas .marker.active { stroke: var(--ink); stroke-width: 3 }
 @media (max-width: 820px) { .position-plots { grid-template-columns: minmax(0, 1fr) } }

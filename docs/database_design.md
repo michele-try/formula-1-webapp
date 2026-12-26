@@ -187,3 +187,7 @@ Il blocco personale limita le modifiche del solo autore. La finestra comune cont
 Un utente ha una `Membership` per ogni lega, fino a 5 attive (`MAX_LEAGUES`). Pronostici e iscrizioni alle stagioni restano legati alla `Membership`, quindi separati per lega. La lega corrente è conservata nella sessione; ogni modulo inviato dichiara la propria, così due schede aperte su leghe diverse non si confondono. Creazione, accettazione e richiesta bloccano l'account per rispettare il limite anche con operazioni contemporanee.
 
 L'uscita imposta `Membership.active=False`. L'eliminazione di una lega rimuove a cascata iscrizioni, pronostici, revisioni, scelte, punti e richieste. È rifiutata se la lega contiene un'iscrizione con `manager=True` o autrice di un `ResultVersion`, perché i risultati sono globali. Ordine dei blocchi: lega, stagioni, iscrizioni.
+
+## Griglia di partenza (26 dicembre 2026)
+
+`GridPosition` collega la sessione di gara, l'iscrizione del pilota e la posizione. Vincoli: una riga per iscrizione, posizione unica nella gara e almeno 1. Chi non ha un posto in griglia non ha una riga; i numeri mancanti restano vuoti. Che l'iscrizione appartenga alla stessa gara lo garantisce `game/grid.py`, l'unico punto di scrittura. L'eliminazione dell'iscrizione elimina la posizione, così annullare una sostituzione resta possibile. La griglia si sostituisce per intero in una transazione, mentre la rete si usa prima di aprirla. È un dato informativo: non entra in punteggi, risultati e statistiche. La migrazione 0011 aggiunge soltanto la tabella.

@@ -149,6 +149,20 @@ class SessionEntry(m.Model):
         )]
 
 
+class GridPosition(m.Model):
+    """Posizione sulla griglia di partenza della gara: solo informativa, non assegna punti."""
+    session = m.ForeignKey(Session, on_delete=m.CASCADE, related_name='grid_positions')
+    # CASCADE: annullare una sostituzione elimina il sostituto anche se era in griglia.
+    entry = m.OneToOneField(SessionEntry, on_delete=m.CASCADE, related_name='grid_position')
+    position = m.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(fields=['session', 'position'], name='unique_grid_position'),
+            m.CheckConstraint(condition=m.Q(position__gte=1), name='grid_position_from_one'),
+        ]
+
+
 class League(m.Model):
     name = m.CharField(max_length=60, unique=True)
     # Gestore della lega: accetta e rimuove gli iscritti. È un ruolo distinto da

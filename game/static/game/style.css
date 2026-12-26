@@ -288,7 +288,7 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
 .joint-info { margin: 0; color: var(--muted) }
 .joint > button { max-width: 350px; justify-self: center }
 .prediction { display: flex; flex-direction: column; height: 100% }
-.session-head h3 { display: flex; align-items: center; gap: 10px; font-size: 1.5rem }
+.session-head :is(h2, h3) { display: flex; align-items: center; gap: 10px; font-size: 1.5rem }
 .session-head .icon { color: var(--accent); width: 26px; height: 26px }
 .state {
   display: inline-flex;
@@ -377,6 +377,31 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
   background: repeating-linear-gradient(135deg, #f7f7f4 0 8px, white 8px 16px);
 }
 .league-table .locked .icon { display: block; margin: 0 auto 4px; width: 18px; height: 18px }
+
+/* Starting grid: ogni casella occupa due mezze colonne; le pari partono mezza casella dopo. */
+.starting-grid { margin-top: var(--gap); min-width: 0 }
+.starting-grid .session-head { margin-bottom: 16px }
+.grid-waiting { margin: 0; color: var(--muted) }
+.grid-scroll { overflow-x: auto; scrollbar-width: thin }
+.grid-slots {
+  display: grid;
+  grid-auto-columns: minmax(34px, 1fr);
+  grid-template-rows: repeat(2, auto);
+  row-gap: 12px;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.grid-slot { grid-row: 1; grid-column: calc(var(--col) * 2 - 1) / span 2; padding: 0 3px }
+.grid-slot.back { grid-row: 2; grid-column: calc(var(--col) * 2) / span 2 }
+.grid-position { display: block; margin-bottom: 4px; font-size: .85rem; font-weight: 800; font-variant-numeric: tabular-nums }
+.grid-car { position: relative; display: flex; align-items: center; gap: 5px; padding: 9px 2px 9px 6px; border-radius: 6px; background: var(--paper) }
+.grid-car .swatch { flex: none; margin: 0 }
+.grid-code { font-size: .92rem; font-weight: 700 }
+@media (min-width: 1200px) {
+  .grid-car { gap: 6px; padding-left: 10px }
+  .grid-code { font-size: 1rem }
+}
 
 /* Driver menu (driver-select.js) */
 .ds { position: relative; min-width: 0 }
@@ -515,7 +540,7 @@ input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18p
   .race-banner .eyebrow { font-size: .66rem; gap: 8px }
   .section-head { margin: 26px 0 16px }
   h2 { font-size: 1.35rem }
-  .session-head h3 { font-size: 1.3rem }
+  .session-head :is(h2, h3) { font-size: 1.3rem }
   .choices { gap: 10px }
   .calendar a { min-height: 48px; padding-inline: 16px }
   .rules summary { font-size: .84rem }

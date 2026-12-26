@@ -1,5 +1,13 @@
 # Stato corrente
 
+## 26 dicembre 2026 · Griglia di partenza
+
+Griglia in ogni GP dopo la chiusura della pole, con pulsante per Ada e 46 griglie storiche caricate. Migrazione 0011 installata con backup. Abu Dhabi 2026 resta annullato: mancano i pronostici. [Rapporto di stato](docs/status_report.md).
+
+## 26 dicembre 2026 · Previsto e reale, assi da zero e menu dei piloti
+
+Curve e barre partono da zero, menu con i soli piloti da podio, colore e sigla. Nessuna migrazione. Punto (0,0) confermato dal proprietario. [Rapporto di stato](docs/status_report.md).
+
 ## 24 dicembre 2026 · Previsto e reale, uscita ed eliminazione delle leghe
 
 Due grafici per pilota in Statistiche; uscita, eliminazione e menu «Gestione leghe» in Il mio account. Nessuna migrazione. [Rapporto di stato](docs/status_report.md).
