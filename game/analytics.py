@@ -14,7 +14,7 @@ from .models import (
     DEFAULT_TEAM_COLOR, Membership, Pick, Revision, SeasonMembership, Session, SessionEntry, SessionResult,
 )
 from .scoring import RULES, score_session
-from .services import SLOTS, counted_revisions
+from .services import SLOTS, counted_revisions, entry_gains
 
 # Palette categorica dei giocatori, nell'ordine di assegnazione. Scelta per
 # restare distinguibile su sfondo chiaro (contrasto con il bianco da 3,5:1 a
@@ -279,28 +279,29 @@ def _potential_drivers(season, schedule, results, base, ticks, choices, voters, 
 def _drivers(players, choices, base, bonuses, pilots, ticks=None):
     ticks = ticks or Counter()
     drivers, pairs = [], []
-    for code in sorted({code for _, code in choices}):
+    # Con le regole 2027 un pilota può portare bonus (quota del poleman) senza essere stato scelto.
+    for code in sorted({code for _, code in choices} | {code for (_, code), extra in bonuses.items() if extra}):
         driver = dict(pilots[code], votes=0, base=0, bonus=0, points=0, ticks=0)
         for pk, player in players.items():
             key = pk, code
-            if choices[key]:
+            if choices[key] or bonuses[key]:
                 points = base[key] + bonuses[key]
                 pairs.append(dict(
                     pilots[code], pk=pk, name=player['name'], me=player['me'],
                     votes=choices[key], base=base[key], bonus=bonuses[key], points=points,
                     ticks=ticks[key],
-                    hit_rate=100 * ticks[key] / choices[key],
+                    hit_rate=100 * ticks[key] / choices[key] if choices[key] else 0,
                 ))
                 driver['votes'] += choices[key]
                 driver['base'] += base[key]
                 driver['bonus'] += bonuses[key]
                 driver['points'] += points
                 driver['ticks'] += ticks[key]
-        driver['avg'] = driver['points'] / driver['votes']
-        driver['hit_rate'] = 100 * driver['ticks'] / driver['votes']
+        driver['avg'] = driver['points'] / driver['votes'] if driver['votes'] else 0
+        driver['hit_rate'] = 100 * driver['ticks'] / driver['votes'] if driver['votes'] else 0
         drivers.append(driver)
     for pair in pairs:
-        pair['avg'] = pair['points'] / pair['votes']
+        pair['avg'] = pair['points'] / pair['votes'] if pair['votes'] else 0
     _rank(pairs, 'points')
     # Migliori amici: una riga per giocatore con la sua coppia migliore secondo
     # _pair_order (punti, poi scelte, poi cognome del pilota in ordine alfabetico).
@@ -330,6 +331,8 @@ def _drivers(players, choices, base, bonuses, pilots, ticks=None):
     _positions(friends_hit, 'hit_rate')
     # Pagina personale: solo le coppie del giocatore collegato.
     mine = sorted((dict(p) for p in pairs if p['me']), key=_pair_order)
+    drivers.sort(key=lambda driver: -driver['votes'])
+    chosen = [driver for driver in drivers if driver['votes']]
     return {
         'pairs': pairs,
         'best_friends': friends,
@@ -339,10 +342,10 @@ def _drivers(players, choices, base, bonuses, pilots, ticks=None):
         'my_totals': {
             field: sum(p[field] for p in mine) for field in ('votes', 'base', 'bonus', 'points')
         },
-        'popular': _bars(drivers, 'votes'),
+        'popular': _bars(chosen, 'votes'),
         'productive': _bars(drivers, 'points'),
-        'productive_avg': _bars(drivers, 'avg', key=_per_choice_order),
-        'productive_hit': _bars(drivers, 'hit_rate', key=_hit_order),
+        'productive_avg': _bars(chosen, 'avg', key=_per_choice_order),
+        'productive_hit': _bars(chosen, 'hit_rate', key=_hit_order),
     }
 
 
@@ -554,6 +557,13 @@ def report(member, season, versus=None, scoring_rules=None):
     )
     for session_id, slot, entry_id in official.values_list('version__session_id', 'slot', 'entry_id'):
         results[session_id][slot] = entry_id
+    gains = entry_gains(rule, [pair for slots in results.values() for pair in slots.items()])
+    # Il poleman vero riceve la sua quota di bonus podio anche da chi non lo ha scelto.
+    polemen = {
+        entry.pk: entry for entry in SessionEntry.objects.filter(
+            pk__in=[slots['pole'] for slots in results.values() if 'pole' in slots],
+        ).select_related('driver', 'team')
+    } if rule.podium_pole_bonus else {}
 
     # L'ultimo invio chiuso conta anche in attesa di risultato. Un batch
     # condiviso fra pole e podio (Monaco) produce una sola osservazione.
@@ -601,6 +611,8 @@ def report(member, season, versus=None, scoring_rules=None):
             row = dict(name=player['name'], me=player['me'], total=0, pole='—', race='—',
                        bonus='—')
             poleman = None
+            pole = sessions.get('pole')
+            official_pole = polemen.get(results[pole.pk].get('pole')) if pole and pole.pk in results else None
             for kind, session in sessions.items():
                 sid = session.pk
                 if sid not in closed:
@@ -624,10 +636,11 @@ def report(member, season, versus=None, scoring_rules=None):
                 picks = list(revision.picks.all())
                 outcomes = {pick.pk: _outcome(pick, results[sid]) for pick in picks}
                 hits = {pick.slot for pick in picks if outcomes[pick.pk]}
-                score = score_session(rule, hits, kind, pole_hit=poleman is not None)
-                # Pole e Gara mostrano i punti base; i bonus (podio e weekend
-                # perfetto, registrati sulla gara) hanno una colonna propria.
-                extra = score.podium_bonus + score.combined_bonus
+                score = score_session(rule, hits, kind, pole_hit=poleman is not None, gains={
+                    slot: gains.get(entry_id, 0) for slot, entry_id in results[sid].items()})
+                # Pole e Gara mostrano i punti base; i bonus (podio, weekend
+                # perfetto e guadagni, registrati sulla gara) hanno una colonna propria.
+                extra = score.bonus
                 row[kind] = score.base if score.points else gettext('0 · Errato')
                 row['bonus'] = (row['bonus'] if row['bonus'] != '—' else 0) + extra
                 row['total'] += score.points
@@ -648,7 +661,11 @@ def report(member, season, versus=None, scoring_rules=None):
                         if kind == 'pole':
                             poleman = key
                         else:
-                            bonuses[key] += score.podium_bonus // 3
+                            if score.podium_bonus:
+                                bonuses[key] += rule.podium_share
+                            # Il guadagno dipende dalla gara del pilota: non dà un tick in più.
+                            if rule.gains:
+                                bonuses[key] += gains.get(pick.entry_id, 0)
                             ticks[key] += bool(score.podium_bonus or score.combined_bonus)
                             if score.combined_bonus:
                                 bonuses[key] += rule.combined_race_bonus
@@ -656,6 +673,15 @@ def report(member, season, versus=None, scoring_rules=None):
                 if score.combined_bonus and poleman:
                     bonuses[poleman] += rule.combined_pole_bonus
                     ticks[poleman] += 1
+                if score.podium_bonus and rule.podium_pole_bonus:
+                    if official_pole:
+                        key = pk, official_pole.driver.code
+                        pilots.setdefault(key[1], _pilot(official_pole))
+                        ticks[key] += poleman is not None
+                    else:
+                        # Qualifica annullata o in attesa: la quota va al vincitore della gara.
+                        key = pk, next(pick.entry.driver.code for pick in picks if pick.slot == 'P1')
+                    bonuses[key] += rule.podium_pole_bonus
             player['total'] += row['total']
             if scored:
                 player['cumulative'].append(player['total'])

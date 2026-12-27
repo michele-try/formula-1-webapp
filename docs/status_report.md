@@ -1,8 +1,16 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 26 dicembre 2026 · Regolamento 2027
+
+**Regole.** Pole 5, podio 2/3/5, podio esatto +5 anche con la pole sbagliata, nessun bonus weekend. Ogni pilota indovinato sul podio vale anche le posizioni guadagnate, dimezzate per difetto se è partito più indietro della qualifica. Testo ed esempi nel [regolamento](game_rules.md). Il proprietario ha scelto quando assegnare il bonus podio, il dimezzamento solo per chi arretra e lo zero per le posizioni perse. È il regolamento ufficiale della stagione 2027; negli altri anni si confronta dal selettore Regole.
+
+**Perché serve la qualifica.** Le fonti non dichiarano le penalità in modo utilizzabile. Griglia peggiore della qualifica le individua, pit lane compresa. La migrazione 0012 conserva la posizione di qualifica accanto a quella di griglia e il guadagno accanto agli altri punti, così un totale si può sempre scomporre.
+
+**Dipendenza nuova.** Nel 2027 i punti della gara dipendono dalla griglia. Se il risultato è pubblicato prima, i guadagni valgono 0 e la pagina lo segnala; «Scarica griglia» ricalcola i punti. Conviene riscaricarla a gara finita, per le correzioni della fonte.
+
 ## 26 dicembre 2026 · Griglia di partenza
 
-**Pagina GP.** Sopra «Pronostici della lega», in una scheda con lo stile di quella del podio (scelta del proprietario), due file sfasate con posizione, colore squadra e sigla. Compare alla chiusura della pole; finché mancano i dati mostra «Griglia in attesa». Non assegna punti.
+**Pagina GP.** Sopra «Pronostici della lega», in una scheda con lo stile di quella del podio (scelta del proprietario), due file sfasate con posizione, colore squadra e sigla. Compare alla chiusura della pole; finché mancano i dati mostra «Griglia in attesa». Dal regolamento 2027 determina i guadagni.
 
 **Fonti.** Jolpica, che comprende le correzioni finali; prima della gara OpenF1. Ada usa «Scarica griglia» in Gestione GP e lo ripete dopo una penalità o a gara finita. Il GP si abbina per data, mai per numero di round, perché i calendari differiscono.
 

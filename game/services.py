@@ -13,10 +13,10 @@ from django.utils import timezone
 from django.utils.translation import gettext
 
 from .models import (
-    Driver, JoinRequest, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
+    Driver, GridPosition, JoinRequest, League, Membership, Pick, Prediction, ResultVersion, Revision, Season, SeasonMembership, Session, SessionEntry,
     SessionResult, SessionScore, VotingWindow, Weekend,
 )
-from .scoring import DEFAULT_RULES, RULES, score_session
+from .scoring import DEFAULT_RULES, RULES, position_gain, score_session
 
 POINTS = RULES[DEFAULT_RULES].points
 TEST_CLOSE_DELAY = timedelta(minutes=1)
@@ -637,8 +637,25 @@ def official_entries(weekend, sessions=None):
     return dict(results.values_list('slot', 'entry_id'))
 
 
+def entry_gains(rule, official):
+    """Guadagno dei piloti a podio con un posto in griglia: {pk dell'iscrizione: posizioni}.
+
+    official: coppie (posizione, iscrizione), anche di più gare. Vuoto con regole senza guadagni.
+    """
+    if not rule.gains:
+        return {}
+    finish = {entry_id: SLOTS['race'].index(slot) + 1 for slot, entry_id in official if slot in SLOTS['race']}
+    return {
+        entry_id: position_gain(position, finish[entry_id], qualifying)
+        for entry_id, position, qualifying in GridPosition.objects.filter(
+            entry_id__in=finish).values_list('entry_id', 'position', 'qualifying')
+    }
+
+
 def score_revisions(revisions, official, rule):
     """Punti di ogni pronostico di un weekend: {pk del pronostico: ScoreParts}."""
+    by_entry = entry_gains(rule, official.items())
+    gains = {slot: by_entry.get(entry_id, 0) for slot, entry_id in official.items()}
     pole_hits = set()
     scores = {}
     # Valuta prima tutte le pole, anche quando la rettifica riguarda solo la gara.
@@ -650,7 +667,8 @@ def score_revisions(revisions, official, rule):
         hits = {p.slot for p in revision.picks.all() if official.get(p.slot) == p.entry_id}
         if kind == 'pole' and 'pole' in hits:
             pole_hits.add(prediction.member_id)
-        scores[prediction.pk] = score_session(rule, hits, kind, pole_hit=prediction.member_id in pole_hits)
+        scores[prediction.pk] = score_session(
+            rule, hits, kind, pole_hit=prediction.member_id in pole_hits, gains=gains)
     return scores
 
 
@@ -663,7 +681,7 @@ def recalculate(weekend):
     SessionScore.objects.filter(prediction__session__weekend=weekend).delete()
     SessionScore.objects.bulk_create([
         SessionScore(prediction_id=pk, base=score.base, podium_bonus=score.podium_bonus,
-                     combined_bonus=score.combined_bonus)
+                     combined_bonus=score.combined_bonus, gain=score.gain)
         for pk, score in scores.items()
     ])
 

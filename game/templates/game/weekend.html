@@ -32,6 +32,7 @@
         <p>{% blocktranslate with pole=scoring_rule.points.pole %}Indovina il miglior tempo valido in Q3 per ottenere <b>{{ pole }} punti</b>, anche se il pilota arretra in griglia per una penalità.{% endblocktranslate %}</p>
         <p>{% blocktranslate with p1=scoring_rule.points.P1 p2=scoring_rule.points.P2 p3=scoring_rule.points.P3 %}Per la gara lunga conta la posizione ufficiale dopo le penalità. La P1 vale <b>{{ p1 }} punti</b>, la P2 <b>{{ p2 }}</b> e la P3 <b>{{ p3 }}</b>. Puoi scegliere il poleman anche per il podio.{% endblocktranslate %}</p>
         <p>{% blocktranslate with podium=scoring_rule.perfect_podium weekend=scoring_rule.perfect_weekend %}Il podio esatto vale in tutto <b>{{ podium }} punti</b>. Se indovini anche la pole arrivi a <b>{{ weekend }} punti</b> nel weekend.{% endblocktranslate %}</p>
+        {% if scoring_rule.gains %}<p>{% translate 'Ogni pilota indovinato sul podio vale anche un punto per ogni posizione guadagnata dalla griglia all’arrivo, senza massimo. Se parte più indietro della sua qualifica per una penalità, il guadagno si dimezza per difetto. Le posizioni perse non tolgono punti.' %}</p>{% endif %}
         <p>{% translate 'Puoi cambiare le tue scelte fino alla chiusura. Vale l’ultimo invio accettato.' %}</p>
       </div>
     </details>
@@ -110,12 +111,13 @@
                   <strong class="void">{% translate 'Sessione annullata · nessun punto assegnato' %}</strong>
                 {% elif item.published %}
                   {% translate 'Risultato ufficiale' %}
-                  <b>{% for field in item.fields %}{{ field.result.driver.short_name }}{% if not forloop.last %} · {% endif %}{% endfor %}</b>
+                  <b>{% for field in item.fields %}{{ field.result.driver.short_name }}{% if field.gain %} (+{{ field.gain }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</b>
                 {% else %}{% translate 'Risultato in attesa' %}{% endif %}
               </p>
               {% if item.cancelled %}
               {% elif not item.submitted and enrollment_status != 'not_enrolled' %}<p>{% translate 'Pronostico assente' %}</p>
-              {% elif item.score %}<p><b>{{ item.score.points }} {% translate 'punti' %}</b> {% translate 'per questa sessione' %}</p>{% endif %}
+              {% elif item.score %}<p><b>{{ item.score.points }} {% translate 'punti' %}</b> {% translate 'per questa sessione' %}{% if item.score.gain %} · {% blocktranslate with gain=item.score.gain %}di cui {{ gain }} di guadagno{% endblocktranslate %}{% endif %}</p>{% endif %}
+              {% if item.gains_missing %}<p>{% translate 'Posizioni in griglia mancanti: i guadagni non sono ancora tutti conteggiati.' %}</p>{% endif %}
             {% elif item.cancelled %}
               <p class="result"><strong class="void">{% translate 'Sessione annullata · voto chiuso, nessun punto assegnato' %}</strong></p>
             {% elif group.is_open %}

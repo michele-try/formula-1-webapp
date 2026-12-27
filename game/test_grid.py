@@ -40,7 +40,8 @@ class FakeWeb:
 
     def __init__(self, races=(), page=100):
         self.races, self.page = list(races), page
-        self.sessions, self.grid = NO_RESULTS, NO_RESULTS
+        self.sessions, self.grid, self.results = NO_RESULTS, NO_RESULTS, NO_RESULTS
+        self.qualifying = {}  # round di Jolpica: sigle in ordine di qualifica
         self.drivers = [{'driver_number': i, 'name_acronym': c} for i, c in enumerate(CODES, 1)]
         self.down, self.raw, self.requests, self.on_request = set(), {}, [], None
 
@@ -69,19 +70,26 @@ class FakeWeb:
             return io.BytesIO(self.raw[source])
         query = {key: int(value) for key, [value] in parse_qs(url.query).items()}
         if source == 'jolpica':
-            return io.BytesIO(json.dumps(self.jolpica(query['offset'])).encode())
-        data = getattr(self, {'sessions': 'sessions', 'starting_grid': 'grid', 'drivers': 'drivers'}[
+            return io.BytesIO(json.dumps(self.jolpica(url.path, query['offset'])).encode())
+        data = getattr(self, {'sessions': 'sessions', 'starting_grid': 'grid', 'drivers': 'drivers',
+            'session_result': 'results'}[
             url.path.rsplit('/', 1)[1]])
         body = io.BytesIO(json.dumps(data).encode())
         if data == NO_RESULTS:
             raise HTTPError(request.full_url, 404, 'Not Found', {}, body)
         return body
 
-    def jolpica(self, offset):
-        rows = [(item, result) for item in self.races for result in item['Results']]
+    def jolpica(self, path, offset):
+        key, rows = 'Results', [(item, result) for item in self.races for result in item['Results']]
+        if 'qualifying' in path:
+            wanted = path.split('/')[-2]  # l'anno oppure il round
+            key, rows = 'QualifyingResults', [
+                (item, {'position': str(i), 'Driver': {'code': code}}) for item in self.races
+                if len(wanted) == 4 or item['round'] == wanted
+                for i, code in enumerate(self.qualifying.get(item['round'], ()), 1)]
         page = {}
         for item, result in rows[offset:offset + self.page]:
-            page.setdefault(item['round'], {**item, 'Results': []})['Results'].append(result)
+            page.setdefault(item['round'], {**{k: v for k, v in item.items() if k != 'Results'}, key: []})[key].append(result)
         return {'MRData': {'total': str(len(rows)), 'RaceTable': {'Races': list(page.values())}}}
 
 
@@ -148,7 +156,9 @@ class DownloadTests(GridSetup, TestCase):
         self.web.races = [race(DAY - timedelta(days=14), round_no=1), race(round_no=2)]
         self.web.page = 7
         self.download()
-        self.assertEqual(len(self.web.requests), 2)
+        # Due pagine di risultati, poi la qualifica della sola gara trovata.
+        self.assertEqual(len(self.web.requests), 3)
+        self.assertIn('/2027/2/qualifying.json', self.web.requests[-1].full_url)
         self.assertEqual(self.places(), self.JOLPICA)
 
     def test_repeating_changes_nothing_and_corrections_replace_everything(self):
@@ -185,7 +195,7 @@ class DownloadTests(GridSetup, TestCase):
         self.assertFalse(self.places())
 
     def test_malformed_answers(self):
-        good = json.dumps(self.web.jolpica(0)).encode()
+        good = json.dumps(self.web.jolpica('results', 0)).encode()
         for body in (b'<html>', b'\xff', b'[]', b'{}', b'null', good.replace(b'"5"', b'"-5"'), good.replace(b'"AAA"', b'null'),
                      good.replace(str(DAY).encode(), b'ieri'), good.replace(b'"total": "5"', b'"total": "9"')):
             with self.subTest(body=body):
@@ -297,7 +307,7 @@ class NetworkOutsideTransactionTests(GridSetup, TransactionTestCase):
         self.web.on_request = lambda: seen.append(connection.in_atomic_block)
         self.client.force_login(self.ada.user)
         self.client.post(reverse('publish', args=[self.race.pk]), {'operazione': 'griglia'})
-        self.assertEqual(seen, [False])
+        self.assertEqual(seen, [False, False])
         self.assertEqual(len(self.places()), 5)
 
 

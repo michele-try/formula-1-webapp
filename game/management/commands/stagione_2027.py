@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        season, _ = Season.objects.get_or_create(year=2027)
+        season, _ = Season.objects.get_or_create(year=2027, defaults={'scoring_rules': '2027'})
         if season.archived:
             raise CommandError('La stagione 2027 è archiviata.')
         # Serializza importazioni concorrenti della stessa stagione anche su PostgreSQL.

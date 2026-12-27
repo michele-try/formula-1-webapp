@@ -243,6 +243,7 @@ def voting_windows(member, weekend, pending_window=None, data=None, scoring_code
     official = dict(SessionResult.objects.filter(
         version__session_id__in=closed, version__official=True,
     ).values_list('slot', 'entry_id'))
+    gains = services.entry_gains(rule, official.items())
     # Con regole diverse da quelle della stagione i punti si ricalcolano in lettura,
     # dalle sole sessioni chiuse; quelli ufficiali registrati non cambiano.
     simulated = None
@@ -319,12 +320,16 @@ def voting_windows(member, weekend, pending_window=None, data=None, scoring_code
                 'slot': slot, 'points': rule.points[slot],
                 'entries': entries, 'selected': selected, 'pick': pick,
                 'official': official.get(slot), 'result': by_id.get(official.get(slot)),
+                'gain': gains.get(official.get(slot), 0),
             })
         item = {
             # A finestra aperta una sessione annullata non accetta voti.
             'votable': group['is_open'] and can_vote and not session.cancelled,
             'session': session, 'fields': fields, 'submitted_at': submitted_at, 'submitted': submitted,
             'score': score, 'published': published and not session.cancelled,
+            # Con le regole dei guadagni ogni pilota a podio deve avere un posto in griglia.
+            'gains_missing': rule.gains and session.kind == 'race' and published and not session.cancelled
+                             and any(official[slot] not in gains for slot in slots),
             'revealed': revealed, 'warnings': warnings, 'cancelled': session.cancelled,
         }
         if member.manager and not archived:
@@ -563,7 +568,6 @@ def render_report(request, member, season, template):
     context.update(report(
         member, season, versus=request.GET.get('versus'), scoring_rules=context['scoring_rule_code'],
     ))
-    context['podium_share'] = context['scoring_rule'].podium_bonus // 3
     return render(request, template, context)
 
 

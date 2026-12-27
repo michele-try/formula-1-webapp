@@ -27,7 +27,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="stats-note">{% translate 'A parità di punti si condivide la posizione e la medaglia.' %}<span data-sort-hint hidden> {% translate 'Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.' %}</span> {% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.' %} {% translate 'DNF indica un giocatore ritirato dalla stagione.' %}</p>
+  <p class="stats-note">{% translate 'A parità di punti si condivide la posizione e la medaglia.' %}<span data-sort-hint hidden> {% translate 'Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.' %}</span> {% if scoring_rule.gains %}{% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e posizioni guadagnate.' %}{% else %}{% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.' %}{% endif %} {% translate 'DNF indica un giocatore ritirato dalla stagione.' %}</p>
 </section>
 <h2 class="stats-heading">{% translate 'Punti per weekend' %}</h2>
 <div class="weekend-list">

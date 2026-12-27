@@ -150,11 +150,13 @@ class SessionEntry(m.Model):
 
 
 class GridPosition(m.Model):
-    """Posizione sulla griglia di partenza della gara: solo informativa, non assegna punti."""
+    """Posizione sulla griglia di partenza della gara. Con le regole 2027 determina i guadagni."""
     session = m.ForeignKey(Session, on_delete=m.CASCADE, related_name='grid_positions')
     # CASCADE: annullare una sostituzione elimina il sostituto anche se era in griglia.
     entry = m.OneToOneField(SessionEntry, on_delete=m.CASCADE, related_name='grid_position')
     position = m.PositiveSmallIntegerField()
+    # Classifica della qualifica: partire più indietro indica una penalità. Vuota se la fonte non la dà.
+    qualifying = m.PositiveSmallIntegerField(null=True)
 
     class Meta:
         constraints = [
@@ -268,7 +270,9 @@ class SessionScore(m.Model):
     base = m.PositiveSmallIntegerField()
     podium_bonus = m.PositiveSmallIntegerField(default=0)
     combined_bonus = m.PositiveSmallIntegerField(default=0)
+    # Posizioni guadagnate in gara dai piloti indovinati (regole 2027).
+    gain = m.PositiveSmallIntegerField(default=0)
 
     @property
     def points(self):
-        return self.base + self.podium_bonus + self.combined_bonus
+        return self.base + self.podium_bonus + self.combined_bonus + self.gain

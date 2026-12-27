@@ -191,3 +191,5 @@ L'uscita imposta `Membership.active=False`. L'eliminazione di una lega rimuove a
 ## Griglia di partenza (26 dicembre 2026)
 
 `GridPosition` collega la sessione di gara, l'iscrizione del pilota e la posizione. Vincoli: una riga per iscrizione, posizione unica nella gara e almeno 1. Chi non ha un posto in griglia non ha una riga; i numeri mancanti restano vuoti. Che l'iscrizione appartenga alla stessa gara lo garantisce `game/grid.py`, l'unico punto di scrittura. L'eliminazione dell'iscrizione elimina la posizione, così annullare una sostituzione resta possibile. La griglia si sostituisce per intero in una transazione, mentre la rete si usa prima di aprirla. È un dato informativo: non entra in punteggi, risultati e statistiche. La migrazione 0011 aggiunge soltanto la tabella.
+
+La migrazione 0012 aggiunge `GridPosition.qualifying`, la posizione in qualifica (vuota se la fonte non la dà), e `SessionScore.gain`, i punti di guadagno. Le righe esistenti ricevono valore vuoto e 0. Con regole che contano i guadagni, salvare una griglia diversa ricalcola i punti del weekend nella stessa transazione.

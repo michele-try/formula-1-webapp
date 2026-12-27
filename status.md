@@ -1,5 +1,9 @@
 # Stato corrente
 
+## 26 dicembre 2026 · Regolamento 2027
+
+Nuove regole con guadagni di posizione, ufficiali per la stagione 2027. Dopo ogni gara Ada pubblica il risultato e scarica la griglia, che ora determina una parte dei punti. Migrazione 0012. [Rapporto di stato](docs/status_report.md).
+
 ## 26 dicembre 2026 · Griglia di partenza
 
 Griglia in ogni GP dopo la chiusura della pole, con pulsante per Ada e 46 griglie storiche caricate. Migrazione 0011 installata con backup. Abu Dhabi 2026 resta annullato: mancano i pronostici. [Rapporto di stato](docs/status_report.md).

@@ -1649,3 +1649,26 @@ msgstr "No position: %(codes)s."
 
 msgid "Dopo la gara scaricala di nuovo per le correzioni finali."
 msgstr "Download it again after the race for the final corrections."
+
+msgid "Posizioni di qualifica non disponibili: le penalità non dimezzano i guadagni."
+msgstr "Qualifying positions not available: penalties do not halve the gains."
+
+msgid "Ogni pilota indovinato sul podio vale anche un punto per ogni posizione guadagnata dalla griglia all’arrivo, senza massimo. Se parte più indietro della sua qualifica per una penalità, il guadagno si dimezza per difetto. Le posizioni perse non tolgono punti."
+msgstr "Each podium driver you get right also earns one point per place gained from the grid to the finish, with no cap. If a penalty makes the driver start behind their qualifying position, the gain is halved and rounded down. Lost places cost nothing."
+
+#, python-format
+msgid "di cui %(gain)s di guadagno"
+msgstr "including %(gain)s for places gained"
+
+msgid "Posizioni in griglia mancanti: i guadagni non sono ancora tutti conteggiati."
+msgstr "Grid positions missing: not all gains are counted yet."
+
+#, python-format
+msgid "Altri %(pole)s vanno al poleman ufficiale, anche se non lo hai scelto."
+msgstr "Another %(pole)s go to the official pole-sitter, even if you did not pick them."
+
+msgid "Il guadagno di posizioni va al pilota che lo ha ottenuto e non aggiunge tick."
+msgstr "Places gained go to the driver who gained them and add no tick."
+
+msgid "Pole e Gara sono punti base; Bonus somma podio perfetto e posizioni guadagnate."
+msgstr "Pole and Race show base points. Bonus includes the perfect podium bonus and places gained."

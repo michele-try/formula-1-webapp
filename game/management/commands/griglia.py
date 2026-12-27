@@ -3,8 +3,8 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from game.grid import GridError, find_race, jolpica_races, store
-from game.models import Season, Session
+from game.grid import GridError, add_qualifying, find_race, jolpica_races, store
+from game.models import Season, Session, Weekend
 
 
 class Command(BaseCommand):
@@ -34,6 +34,7 @@ class Command(BaseCommand):
         out = self.stdout.write
         try:
             races = jolpica_races(season.year)
+            add_qualifying(season.year, races)
         except GridError as error:
             out(f"{season.year}: {' '.join(error.messages)}")
             return [str(season.year)]
@@ -61,9 +62,11 @@ class Command(BaseCommand):
                     out(f'{label}: saltata, {reason}.')
                     continue
                 with transaction.atomic():
+                    # Stesso blocco delle altre operazioni sul weekend: la griglia può cambiare i punti.
+                    Weekend.objects.select_for_update().get(pk=weekend.pk)
                     session = Session.objects.select_for_update().get(pk=session.pk)
                     before = session.grid_positions.exists()
-                    saved = store(session, race.places)
+                    saved = store(session, race.places, race.qualifying)
                     if dry_run:
                         transaction.set_rollback(True)
             except GridError as error:
