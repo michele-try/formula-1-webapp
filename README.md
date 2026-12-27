@@ -101,7 +101,7 @@ Si entra con `ssh f1-hetzner` (solo con chiave). Il servizio `f1` avvia sito e t
 | `f1-manage giocatori aggiungi AMICO` | Crea l'account e stampa la password una sola volta |
 | `f1-manage giocatori elenco` | Qualsiasi comando di `manage.py` sul database del gruppo |
 | `f1-backup` | Backup immediato in `/srv/f1/backup`; ne parte uno ogni giorno alle 03:30 UTC e restano gli ultimi 30 |
-| `systemctl status f1` | Stato del sito |
+| `f1-status` | Riepilogo: sito, versione, ultimo aggiornamento, ultimo backup, memoria e disco |
 | `journalctl -u f1 -n 50` | Ultimi messaggi del sito |
 | `journalctl -u f1-autoupdate -n 50` | Ultimi aggiornamenti automatici |
 
@@ -142,6 +142,7 @@ systemctl start f1
 |---|---|
 | `download_database.py` | Scarica dal server una copia del database |
 | `run_read_database.py` | Mostra tabelle e utenti; recupera o reimposta una password |
+| `download_results.py` | Salva le classifiche di tutte le sessioni 2025 e 2026 in `utils/f1_results_for_analysis.sqlite`, fuori da Git. Rilanciato, scarica solo le sessioni mancanti |
 | `rule_exploration.py` | Grafici su guadagni in griglia, punti attesi e FP3 di chi fa la pole |
 
 ## Hosting online temporaneo per gli amici (Cloudflare)
