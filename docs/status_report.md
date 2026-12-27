@@ -1,8 +1,32 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 27 dicembre 2026 · Pull request, test automatici e aggiornamento del server
+
+**Flusso.** Si lavora su un branch, la pull request verso `main` lancia i test su GitHub Actions e il merge pubblica. Istruzioni nel [README](../README.md).
+
+**Perché è il server a cercare le novità.** Un timer controlla `main` ogni due minuti. L'alternativa, GitHub che entra nel server via SSH, richiederebbe di affidare a GitHub una chiave con pieni poteri. In cambio l'aggiornamento arriva con un piccolo ritardo.
+
+**Se va male.** Il server torna al codice di prima quando la pagina di accesso non risponde, e non ritenta la stessa versione. Non riporta indietro il database, per non perdere voti arrivati nel frattempo. Provati sul server un guasto simulato e un aggiornamento riuscito.
+
+**27bis fuori da `main`.** Il regolamento sperimentale vive nel branch locale `feature/regole-27bis`. La migrazione 0013 resta perché è già applicata sul server; la 0014 toglie il codice dalle scelte senza toccare dati.
+
+**`utils/`.** Raccoglie gli script manuali sui database, compreso il download dal server. In `rule_exploration.py` il terzo posto 2027 vale 4, come nel gioco.
+
+**Aperto.** GitHub non impedisce ancora il merge con i test rossi: va attivata la protezione di `main`. I job per risultati, piloti e calendario restano un [piano](how_to_control_the_database.md#9-piano-dei-job-automatici).
+
+## 27 dicembre 2026 · Sito sul server Hetzner
+
+**Perché.** Il sito resta acceso senza il PC del proprietario e le scadenze dei voti seguono un orologio sincronizzato. Server CPX02 a Helsinki (1 GB di RAM), scelto dal proprietario. SQLite resta il database: il gruppo è piccolo e gira un solo server.
+
+**Come.** Il servizio di sistema `f1` avvia lo stesso `scripts/run_tunnel.py` con il dominio fisso. L'unica porta aperta è SSH, solo con chiave. L'utente del sito non ha privilegi e può scrivere solo nella cartella dei dati. Istruzioni nel [README](../README.md).
+
+**Provato.** Copia del database identica e integra, pagine autenticate su un backup ripristinato, aggiornamento, ripartenza dopo la caduta del tunnel e dopo il riavvio del server.
+
+**Aperto.** I backup giornalieri stanno sullo stesso server, oltre a quelli di Hetzner: manca una copia automatica altrove. Nessun avviso se il sito si ferma.
+
 ## 27 dicembre 2026 · Regole 2027 aggiornate, 27bis e migliori punteggi
 
-**Regole.** Il 2027 vale 2/3/4 sul podio con 6 punti di bonus, senza massimo ai guadagni. Il nuovo 27bis è identico, con guadagno fino a 10 per pilota e nessun dimezzamento per le penalità. È selezionabile in ogni pagina e non è ufficiale per nessuna stagione. Formule nel [regolamento](game_rules.md).
+**Regole.** Il 2027 vale 2/3/4 sul podio con 6 punti di bonus, senza massimo ai guadagni. Il 27bis (dal 27 dicembre in un branch separato) è identico, con guadagno fino a 10 per pilota e nessun dimezzamento per le penalità. È selezionabile in ogni pagina e non è ufficiale per nessuna stagione. Formule nel [regolamento](game_rules.md).
 
 **Bonus podio per pilota.** Nelle statistiche i 6 punti si dividono in 2 per ciascun pilota del podio, come nel 2026 (scelta del proprietario). Il poleman non riceve più una quota. I totali dei giocatori non cambiano.
 
@@ -132,7 +156,7 @@ Frontend ha inoltre superato 47 test mirati e i 4 test di navigazione (incluso i
 
 ## 22 dicembre 2026 · Gestione utenti da riga di comando
 
-`scripts/run_read_database.py` offre i comandi `read_database`, `list_users` e `recover_user_password`. Il proprietario voleva stampare nome utente e password. Il database conserva solo l'hash, quindi lo script confronta con l'hash le password del file credenziali locale e mostra soltanto quelle ancora valide. Per gli altri utenti `--reset` genera una nuova password tramite il comando esistente `giocatori reimposta`. Le password non vengono salvate in chiaro nel database, perché chi ne ottenesse una copia potrebbe entrare in tutti gli account. Tutti i comandi tranne `--reset` aprono il database in sola lettura.
+`utils/run_read_database.py` offre i comandi `read_database`, `list_users` e `recover_user_password`. Il proprietario voleva stampare nome utente e password. Il database conserva solo l'hash, quindi lo script confronta con l'hash le password del file credenziali locale e mostra soltanto quelle ancora valide. Per gli altri utenti `--reset` genera una nuova password tramite il comando esistente `giocatori reimposta`. Le password non vengono salvate in chiaro nel database, perché chi ne ottenesse una copia potrebbe entrare in tutti gli account. Tutti i comandi tranne `--reset` aprono il database in sola lettura.
 
 Un QA reale ha scritto i test su database sintetici e segnalato tre difetti minori, corretti dal Lead: errori SQLite non gestiti durante il reset, pausa senza terminale interattivo e mancato avviso per gli account disattivati. Il reset è stato provato solo su copie.
 

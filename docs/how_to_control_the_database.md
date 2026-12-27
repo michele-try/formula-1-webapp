@@ -354,7 +354,7 @@ Quando vorrai lavorare su `gruppo.sqlite3`: fai un backup con il comando della s
 | Lista piloti | Sì | Griglia iniziale copiata su tutti i GP | Confronto dopo l'ultima sessione utile, Ada conferma |
 | Risultati e punti | Sì | Ada compila a mano | Automatico se due fonti concordano |
 | Rettifiche | Sì | Ada ripubblica | Ricontrollo nei giorni successivi |
-| Backup | Sì | A mano | Ogni notte e prima di ogni pubblicazione |
+| Backup | Sì | Ogni notte e prima di ogni aggiornamento del server | Aggiungere una copia fuori dal server |
 
 ### Le fonti, già provate
 
@@ -427,13 +427,14 @@ Ogni comando dovrà:
 
 1. **Risultati in `--dry-run`** sul 2026 già disputato: il job deve riprodurre i risultati noti senza scrivere.
 2. **Pubblicazione su `compile_test`** con risposte finte: accordo, disaccordo, ritardo, rettifica, doppia esecuzione.
-3. **Backup e timer** sul server.
+3. **Timer** dei job sul server; quello dei backup c'è già.
 4. **Piloti e calendario**, con conferma di Ada.
-5. **Primi tre GP 2027 in affiancamento**: il job propone, Ada pubblica. Se coincidono sempre, si passa all'automatico.
+5. **Pubblicazione automatica dal primo GP 2027**, dopo le prove dei punti 1 e 2.
 
 ### Decisioni per te
 
-1. **Pubblicazione automatica o con conferma?** Consiglio automatica con due fonti concordi, dopo i tre GP di affiancamento.
+1. **Pubblicazione**: decisa, automatica. Ada può sempre correggere.
 2. **Le rettifiche tardive cambiano la classifica da sole?** Consiglio di sì per sette giorni e solo sui risultati pubblicati dal job; dopo, decide Ada.
 3. **Dove arrivano gli avvisi?** Email o Telegram; serve scegliere il canale.
-4. **Quale server e quale database?** I timer richiedono una macchina sempre accesa. SQLite può bastare con un solo server; PostgreSQL va provato prima di adottarlo.
+4. **Server e database**: decisi, server Hetzner con SQLite.
+5. **Che cosa salvare**: deciso, la classifica intera di ogni sessione (FP1, FP2, FP3, qualifica sprint, sprint, qualifica, gara) con i tempi migliori disponibili, non solo pole e podio. Schema da progettare.

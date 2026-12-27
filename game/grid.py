@@ -78,7 +78,7 @@ def fetch(url, params):
     if until <= now:
         raise TimeoutError('Tempo esaurito')
     body = bytearray()
-    with urlopen(Request(f'{url}?{urlencode(params)}', headers=HEADERS), timeout=until - now) as response:
+    with urlopen(Request(f'{url}?{urlencode(params)}', headers=HEADERS), timeout=min(TIMEOUT, until - now)) as response:
         while chunk := response.read1(65536):
             body += chunk
             if len(body) > MAX_BYTES:
@@ -335,8 +335,7 @@ def download(member, session):
         message = gettext('Griglia già aggiornata: %(count)s posizioni da %(source)s.') % values
     if saved.missing:
         message += ' ' + gettext('Senza posizione: %(codes)s.') % {'codes': ', '.join(saved.missing)}
-    rule = RULES[session.weekend.season.scoring_rules]
-    if not saved.qualifying and rule.gains and rule.halve_penalized:
+    if not saved.qualifying and RULES[session.weekend.season.scoring_rules].gains:
         message += ' ' + gettext('Posizioni di qualifica non disponibili: le penalità non dimezzano i guadagni.')
     if source == 'OpenF1':
         message += ' ' + gettext('Dopo la gara scaricala di nuovo per le correzioni finali.')

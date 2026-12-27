@@ -71,7 +71,6 @@ Una pole corretta vale **5 punti**. Sul podio ogni posizione esatta vale il prop
 | 2025 | 5 | 4 | 2 | 1 | 3 | 5 | 20 |
 | 2026 | 5 | 2 | 3 | 4 | 6 | 5 | 25 |
 | 2027 | 5 | 2 | 3 | 4 | 6 | 0 | 20 + guadagni |
-| 27bis | 5 | 2 | 3 | 4 | 6 | 0 | 20 + guadagni, massimo 10 per pilota |
 
 Il regolamento originale di ciascuna stagione determina i punteggi ufficiali. La stagione 2027 usa il regolamento 2027. Nelle pagine Classifica, Statistiche e I miei piloti il selettore Regole permette di calcolare le stesse scelte e risultati pubblici con ciascun regolamento. Cambiando stagione si torna al suo regolamento predefinito. Il confronto non modifica i punti ufficiali. Per il 2025 il bonus podio si attribuisce con un punto per posizione; il bonus weekend conserva la suddivisione 2+1+1+1.
 
@@ -93,14 +92,6 @@ $$g = \max(0,\ \text{griglia} - \text{arrivo}), \qquad g_{\text{pen}} = \left\lf
 | Arretrato in gara | 1 | 1 | 3 | 4 | 0 | 4 |
 
 Griglia e qualifica arrivano da Jolpica, o da OpenF1 prima della gara. La penalità non è dichiarata dalla fonte: si riconosce perché la griglia è peggiore della qualifica. Finché manca la griglia i guadagni valgono 0 e la pagina del GP lo segnala; scaricarla ricalcola i punti.
-
-### Regolamento 27bis
-
-Variante del 2027 da confrontare con il selettore Regole; non è ufficiale per nessuna stagione. Cambia solo il guadagno, che vale al massimo 10 posizioni per ogni pilota e non distingue le penalità.
-
-$$g_{\text{27bis}} = \min\bigl(10,\ \max(0,\ \text{griglia} - \text{arrivo})\bigr)$$
-
-Chi parte 15° dopo essersi qualificato 3° e vince ottiene 7 posizioni con il 2027 (14 dimezzato) e 10 con il 27bis.
 
 ### Compatibilità con il 2026
 

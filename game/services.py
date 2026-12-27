@@ -646,8 +646,7 @@ def entry_gains(rule, official):
         return {}
     finish = {entry_id: SLOTS['race'].index(slot) + 1 for slot, entry_id in official if slot in SLOTS['race']}
     return {
-        entry_id: position_gain(
-            position, finish[entry_id], qualifying if rule.halve_penalized else None, rule.max_gain)
+        entry_id: position_gain(position, finish[entry_id], qualifying)
         for entry_id, position, qualifying in GridPosition.objects.filter(
             entry_id__in=finish).values_list('entry_id', 'position', 'qualifying')
     }

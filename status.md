@@ -1,5 +1,13 @@
 # Stato corrente
 
+## 27 dicembre 2026 · Pull request e aggiornamento automatico
+
+Branch → pull request con test → merge su `main` → il server si aggiorna entro circa due minuti. Il 27bis è nel branch locale `feature/regole-27bis`. Script manuali in `utils/`. [Rapporto di stato](docs/status_report.md).
+
+## 27 dicembre 2026 · Sito sul server Hetzner
+
+`https://formula1wfriends.com/` gira sul server con avvio automatico e backup giornaliero; il database vero è quello del server. [Rapporto di stato](docs/status_report.md).
+
 ## 27 dicembre 2026 · Regole 2027 aggiornate, 27bis e migliori punteggi
 
 2027 con podio 2/3/4 e bonus 6; regole 27bis con guadagno massimo 10 e senza distinzione per le penalità; riquadro «Migliori punteggi» in Classifica. Migrazione 0013. Bonus podio diviso 2-2-2 tra i piloti nelle statistiche. [Rapporto di stato](docs/status_report.md).
@@ -50,7 +58,7 @@ Storico 2025 unito al gruppo (24 GP, sei giocatori, 285 pronostici, 570 scelte, 
 
 ## 22 dicembre 2026 · Gestione utenti da riga di comando
 
-`scripts/run_read_database.py` con i comandi `read_database`, `list_users` e `recover_user_password` (`--reset` per una nuova password). Test del QA reale su database sintetici; reset mai eseguito sul gruppo. [Rapporto di stato](docs/status_report.md).
+`utils/run_read_database.py` con i comandi `read_database`, `list_users` e `recover_user_password` (`--reset` per una nuova password). Test del QA reale su database sintetici; reset mai eseguito sul gruppo. [Rapporto di stato](docs/status_report.md).
 
 ## 22 dicembre 2026 · Finestre informative nei grafici e colore della media
 

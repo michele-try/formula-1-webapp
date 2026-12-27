@@ -22,7 +22,7 @@ Nei grafici compare solo chi ha almeno un pronostico in una sessione chiusa dell
 
 Ogni posizione esatta assegna al pilota scelto 5 punti per la pole Q3 valida, 2 per P1, 3 per P2 e 4 per P3. Con il podio interamente esatto, dividere i 6 punti aggiuntivi in parti uguali tra i tre piloti. Se è esatta anche la pole, attribuire gli ultimi 5 punti del bonus weekend così: 2 al poleman e 1 a ciascuna delle tre posizioni del podio. Se lo stesso pilota è scelto per pole e podio, somma entrambe le quote. Si ottengono così 15 punti per il podio completo e 25 complessivi con la pole. La ripartizione serve solo all’analisi.
 
-Con le regole 2027 e 27bis i 6 punti del podio esatto si dividono allo stesso modo, 2 a ciascuno dei tre piloti, e non esiste il bonus weekend. Il guadagno di posizioni sta nella colonna Bonus, va al pilota che lo ha ottenuto e non aggiunge tick. Punti potenziali e persi restano sui soli punti base. Formula in [game_rules](game_rules.md).
+Con le regole 2027 i 6 punti del podio esatto si dividono allo stesso modo, 2 a ciascuno dei tre piloti, e non esiste il bonus weekend. Il guadagno di posizioni sta nella colonna Bonus, va al pilota che lo ha ottenuto e non aggiunge tick. Punti potenziali e persi restano sui soli punti base. Formula in [game_rules](game_rules.md).
 
 **Esempio.** Anna indovina la pole di NOR e il podio NOR, LEC, VER. NOR genera 7 punti per la pole e 5 per la vittoria, LEC 6 e VER 7. Il totale di Anna è 12 + 6 + 7 = 25. La coppia Anna–NOR vale 12 punti su due scelte.
 

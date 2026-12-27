@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Consulta un database SQLite del gioco e gestisce le password degli utenti.
 
-    python scripts/run_read_database.py read_database gruppo.sqlite3 [--tabella T] [--righe N] [--senza-pausa]
-    python scripts/run_read_database.py list_users gruppo.sqlite3
-    python scripts/run_read_database.py recover_user_password gruppo.sqlite3 [UTENTE]
-    python scripts/run_read_database.py recover_user_password gruppo.sqlite3 UTENTE --reset
+    python utils/run_read_database.py read_database gruppo.sqlite3 [--tabella T] [--righe N] [--senza-pausa]
+    python utils/run_read_database.py list_users gruppo.sqlite3
+    python utils/run_read_database.py recover_user_password gruppo.sqlite3 [UTENTE]
+    python utils/run_read_database.py recover_user_password gruppo.sqlite3 UTENTE --reset
 
 Il database contiene solo l'hash delle password, da cui non si può risalire al
 testo. ``recover_user_password`` mostra perciò la password del file credenziali,
