@@ -1,0 +1,28 @@
+name: Test
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx install poetry==2.4.1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: poetry
+      - run: poetry install --no-interaction
+      - run: poetry run python manage.py check
+      - run: poetry run python manage.py makemigrations --check --dry-run
+      - run: poetry run python manage.py test --parallel auto

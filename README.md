@@ -89,9 +89,64 @@ poetry run python manage.py test game.browser
 
 [Team e schede degli agenti](AGENTS.md) · [Stato del progetto](docs/status_report.md) · [Regolamento](docs/game_rules.md) · [Schema](docs/database_design.md) · [Statistiche](docs/analytics.md)
 
+## Server del gruppo
+
+La partita vera gira su un server Hetzner con Ubuntu 26.04, all'indirizzo `https://formula1wfriends.com/`. Il database è `/srv/f1/data/gruppo.sqlite3` sul server; `gruppo.sqlite3` su questo PC è una copia, ferma all'ultimo download. **Non avviare `scripts/run_tunnel.py` su questo PC senza `--rapido`:** userebbe lo stesso tunnel e dividerebbe i giocatori fra due database.
+
+Si entra con `ssh f1-hetzner` (solo con chiave). Il servizio `f1` avvia sito e tunnel con l'utente `f1`, riparte da solo dopo un errore o un riavvio e applica le migrazioni.
+
+| Comando sul server | Cosa fa |
+|---|---|
+| `f1-update` | Backup, ultimo codice di `main`, dipendenze, controllo e riavvio. Se il sito non risponde torna al codice di prima |
+| `f1-manage giocatori aggiungi AMICO` | Crea l'account e stampa la password una sola volta |
+| `f1-manage giocatori elenco` | Qualsiasi comando di `manage.py` sul database del gruppo |
+| `f1-backup` | Backup immediato in `/srv/f1/backup`; ne parte uno ogni giorno alle 03:30 UTC e restano gli ultimi 30 |
+| `systemctl status f1` | Stato del sito |
+| `journalctl -u f1 -n 50` | Ultimi messaggi del sito |
+| `journalctl -u f1-autoupdate -n 50` | Ultimi aggiornamenti automatici |
+
+Il codice sta in `/srv/f1/app`, un clone di questo repository. Non modificarlo lì: cambia solo con gli aggiornamenti.
+
+### Pubblicare una modifica
+
+1. `git switch main && git pull`, poi `git switch -c nome-branch`.
+2. Modifica, prova in locale, commit e `git push -u origin nome-branch`.
+3. Apri la pull request verso `main` su GitHub. [Test](.github/workflows/test.yml) esegue controllo, migrazioni e test.
+4. Con i test verdi fai il merge. Entro circa due minuti il server scarica `main` e si riavvia; il sito resta fermo per qualche secondo, quindi evita gli ultimi minuti prima di una chiusura dei voti.
+
+Se la nuova versione non risponde, il server torna al codice precedente e non la ritenta: serve un'altra modifica su `main`, oppure `f1-update` a mano. Le migrazioni già applicate non vengono annullate; prima di ogni aggiornamento c'è un backup.
+
+### Provare in locale con i dati veri
+
+```bash
+poetry run python utils/download_database.py
+export DEMO_SQLITE_PATH="$PWD/gruppo.sqlite3" DJANGO_DEBUG=1
+poetry run python manage.py migrate
+poetry run python manage.py runserver
+```
+
+Lo script sostituisce `gruppo.sqlite3` con una copia controllata e conserva la precedente in `.local/database/`. Le modifiche locali non tornano mai sul server.
+
+Per tornare a un backup, sul server (`FILE` è il nome del backup scelto):
+
+```bash
+f1-backup
+systemctl stop f1
+gunzip -c /srv/f1/backup/FILE > /srv/f1/data/gruppo.sqlite3
+systemctl start f1
+```
+
+## Script in `utils/`
+
+| Script | Cosa fa |
+|---|---|
+| `download_database.py` | Scarica dal server una copia del database |
+| `run_read_database.py` | Mostra tabelle e utenti; recupera o reimposta una password |
+| `rule_exploration.py` | Grafici su guadagni in griglia, punti attesi e FP3 di chi fa la pole |
+
 ## Hosting online temporaneo per gli amici (Cloudflare)
 
-Il server gira su questo PC e usa `gruppo.sqlite3`, la partita persistente del gruppo. Il tunnel rapido Cloudflare crea un indirizzo HTTPS pubblico temporaneo (`https://….trycloudflare.com`) che puoi inviare agli amici. Per entrare ciascuno deve avere un account attivo, con nome utente e password personali. L'indirizzo cambia a ogni avvio e funziona mentre il PC è acceso, connesso a Internet e lo script è attivo.
+Questa sezione riguarda le prove da questo PC. Il server locale usa `gruppo.sqlite3`. Il tunnel rapido Cloudflare crea un indirizzo HTTPS pubblico temporaneo (`https://….trycloudflare.com`) che puoi inviare agli amici. Per entrare ciascuno deve avere un account attivo, con nome utente e password personali. L'indirizzo cambia a ogni avvio e funziona mentre il PC è acceso, connesso a Internet e lo script è attivo.
 
 ### 1. Preparare il gruppo
 
@@ -154,13 +209,13 @@ poetry run python manage.py giocatori --settings=config.settings_tunnel disattiv
 
 La password precedente è conservata soltanto sotto forma di hash, quindi non è leggibile dal database. `reimposta` stampa una nuova password e invalida le sessioni precedenti del giocatore. I voti e i punti rimangono associati alla sua identità. `disattiva` toglie il giocatore dalla lega preservando lo storico: può ancora accedere, ma solo per chiedere di rientrare.
 
-In alternativa, `scripts/run_read_database.py` riceve direttamente il file del database:
+In alternativa, `utils/run_read_database.py` riceve direttamente il file del database:
 
 ```bash
-poetry run python scripts/run_read_database.py list_users gruppo.sqlite3
-poetry run python scripts/run_read_database.py recover_user_password gruppo.sqlite3
-poetry run python scripts/run_read_database.py recover_user_password gruppo.sqlite3 AMICO --reset
-poetry run python scripts/run_read_database.py read_database gruppo.sqlite3 --tabella game_season
+poetry run python utils/run_read_database.py list_users gruppo.sqlite3
+poetry run python utils/run_read_database.py recover_user_password gruppo.sqlite3
+poetry run python utils/run_read_database.py recover_user_password gruppo.sqlite3 AMICO --reset
+poetry run python utils/run_read_database.py read_database gruppo.sqlite3 --tabella game_season
 ```
 
 `recover_user_password` stampa nome utente e password per chi usa ancora quella salvata in `.local/storico-2026-credenziali.json` (o nel file indicato con `--credenziali`). Per gli altri indica «non recuperabile»: con `--reset` si genera e si stampa una nuova password. Solo `--reset` modifica il database. `read_database` richiede pandas, incluso nel gruppo Poetry `analisi`, e mostra anche dati riservati come gli hash.

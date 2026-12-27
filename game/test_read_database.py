@@ -14,7 +14,7 @@ from django.contrib.auth.hashers import check_password
 from django.test import SimpleTestCase
 
 PROJECT = Path(settings.BASE_DIR)
-SCRIPT = PROJECT / 'scripts' / 'run_read_database.py'
+SCRIPT = PROJECT / 'utils' / 'run_read_database.py'
 PASSWORDS = {'anna': 'prova-anna-2026', 'berto': 'prova-berto-2026'}
 CREATE = '''
 import django
