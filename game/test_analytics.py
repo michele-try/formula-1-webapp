@@ -567,8 +567,8 @@ class OwnerFeedbackTests(AnalyticsBase):
         page = self.client.get(reverse('standings'))
         html = page.content.decode()
         self.assertNotIn('(tu)', html)
-        # Due tabelle per weekend con intestazioni semplici, più la classifica ordinabile.
-        self.assertEqual(html.count('<th>Bonus</th>'), 2)
+        # Due tabelle per weekend e i migliori punteggi con intestazioni semplici, più la classifica ordinabile.
+        self.assertEqual(html.count('<th>Bonus</th>'), 3)
         self.assertIn('<th data-sort-type="number" data-sort-first="descending">Bonus</th>', html)
         self.assertInHTML(
             '<tr class="personal medal medal-gold"><td data-sort="1">1°</td>'

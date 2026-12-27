@@ -1,5 +1,9 @@
 # Stato corrente
 
+## 27 dicembre 2026 · Regole 2027 aggiornate, 27bis e migliori punteggi
+
+2027 con podio 2/3/4 e bonus 6; regole 27bis con guadagno massimo 10 e senza distinzione per le penalità; riquadro «Migliori punteggi» in Classifica. Migrazione 0013. Bonus podio diviso 2-2-2 tra i piloti nelle statistiche. [Rapporto di stato](docs/status_report.md).
+
 ## 26 dicembre 2026 · Regolamento 2027
 
 Nuove regole con guadagni di posizione, ufficiali per la stagione 2027. Dopo ogni gara Ada pubblica il risultato e scarica la griglia, che ora determina una parte dei punti. Migrazione 0012. [Rapporto di stato](docs/status_report.md).

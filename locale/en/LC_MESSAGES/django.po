@@ -1663,12 +1663,21 @@ msgstr "including %(gain)s for places gained"
 msgid "Posizioni in griglia mancanti: i guadagni non sono ancora tutti conteggiati."
 msgstr "Grid positions missing: not all gains are counted yet."
 
-#, python-format
-msgid "Altri %(pole)s vanno al poleman ufficiale, anche se non lo hai scelto."
-msgstr "Another %(pole)s go to the official pole-sitter, even if you did not pick them."
-
 msgid "Il guadagno di posizioni va al pilota che lo ha ottenuto e non aggiunge tick."
 msgstr "Places gained go to the driver who gained them and add no tick."
 
 msgid "Pole e Gara sono punti base; Bonus somma podio perfetto e posizioni guadagnate."
 msgstr "Pole and Race show base points. Bonus includes the perfect podium bonus and places gained."
+
+#, python-format
+msgid "Ogni pilota indovinato sul podio vale anche un punto per ogni posizione guadagnata dalla griglia all’arrivo, fino a un massimo di %(max)s per pilota, anche se è stato penalizzato in griglia. Le posizioni perse non tolgono punti."
+msgstr "Each podium driver you get right also earns one point per place gained from the grid to the finish, up to %(max)s per driver, even after a grid penalty. Lost places cost nothing."
+
+msgid "Migliori punteggi"
+msgstr "Best scores"
+
+msgid "I punteggi più alti in un singolo Gran Premio."
+msgstr "The highest scores in a single Grand Prix."
+
+msgid "Gran Premio"
+msgstr "Grand Prix"

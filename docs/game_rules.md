@@ -70,15 +70,16 @@ Una pole corretta vale **5 punti**. Sul podio ogni posizione esatta vale il prop
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 2025 | 5 | 4 | 2 | 1 | 3 | 5 | 20 |
 | 2026 | 5 | 2 | 3 | 4 | 6 | 5 | 25 |
-| 2027 | 5 | 2 | 3 | 5 | 5 | 0 | 20 + guadagni |
+| 2027 | 5 | 2 | 3 | 4 | 6 | 0 | 20 + guadagni |
+| 27bis | 5 | 2 | 3 | 4 | 6 | 0 | 20 + guadagni, massimo 10 per pilota |
 
 Il regolamento originale di ciascuna stagione determina i punteggi ufficiali. La stagione 2027 usa il regolamento 2027. Nelle pagine Classifica, Statistiche e I miei piloti il selettore Regole permette di calcolare le stesse scelte e risultati pubblici con ciascun regolamento. Cambiando stagione si torna al suo regolamento predefinito. Il confronto non modifica i punti ufficiali. Per il 2025 il bonus podio si attribuisce con un punto per posizione; il bonus weekend conserva la suddivisione 2+1+1+1.
 
 ### Regolamento 2027
 
-Deciso dal proprietario il 26 dicembre 2026.
+Deciso dal proprietario il 26 dicembre 2026, podio e bonus aggiornati il 27.
 
-- **Bonus podio** — Il podio esatto vale 5 punti in più, anche con la pole sbagliata. Nelle statistiche per pilota si dividono in 1 per ogni posizione del podio e 2 per il poleman ufficiale, anche se il giocatore non lo ha scelto. Non esiste un bonus per pole e podio insieme.
+- **Bonus podio** — Il podio esatto vale 6 punti in più, anche con la pole sbagliata. Nelle statistiche per pilota si dividono in 2 per ogni posizione del podio. Non esiste un bonus per pole e podio insieme.
 - **Guadagno** — Ogni pilota indovinato sul podio vale anche le posizioni guadagnate, senza massimo. Le posizioni perse valgono 0 e non tolgono punti. La pole non ha guadagno.
 - **Penalità** — Se il pilota parte più indietro della sua posizione di qualifica, il guadagno si dimezza per difetto. Chi avanza in griglia per le penalità degli altri lo tiene intero.
 
@@ -89,9 +90,17 @@ $$g = \max(0,\ \text{griglia} - \text{arrivo}), \qquad g_{\text{pen}} = \left\lf
 | Antonelli | 4 | 4 | 2 | 3 | 2 | 5 |
 | Penalizzato | 3 | 6 | 1 | 2 | 2 (5 dimezzato) | 4 |
 | Avanzato per penalità altrui | 6 | 4 | 1 | 2 | 3 | 5 |
-| Arretrato in gara | 1 | 1 | 3 | 5 | 0 | 5 |
+| Arretrato in gara | 1 | 1 | 3 | 4 | 0 | 4 |
 
-Griglia e qualifica arrivano da Jolpica, o da OpenF1 prima della gara. La penalità non è dichiarata dalla fonte: si riconosce perché la griglia è peggiore della qualifica. Finché manca la griglia i guadagni valgono 0 e la pagina del GP lo segnala; scaricarla ricalcola i punti. Se la qualifica annullata o in attesa non ha un poleman, nelle statistiche i suoi 2 punti vanno al vincitore della gara.
+Griglia e qualifica arrivano da Jolpica, o da OpenF1 prima della gara. La penalità non è dichiarata dalla fonte: si riconosce perché la griglia è peggiore della qualifica. Finché manca la griglia i guadagni valgono 0 e la pagina del GP lo segnala; scaricarla ricalcola i punti.
+
+### Regolamento 27bis
+
+Variante del 2027 da confrontare con il selettore Regole; non è ufficiale per nessuna stagione. Cambia solo il guadagno, che vale al massimo 10 posizioni per ogni pilota e non distingue le penalità.
+
+$$g_{\text{27bis}} = \min\bigl(10,\ \max(0,\ \text{griglia} - \text{arrivo})\bigr)$$
+
+Chi parte 15° dopo essersi qualificato 3° e vince ottiene 7 posizioni con il 2027 (14 dimezzato) e 10 con il 27bis.
 
 ### Compatibilità con il 2026
 

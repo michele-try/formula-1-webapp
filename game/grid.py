@@ -335,7 +335,8 @@ def download(member, session):
         message = gettext('Griglia già aggiornata: %(count)s posizioni da %(source)s.') % values
     if saved.missing:
         message += ' ' + gettext('Senza posizione: %(codes)s.') % {'codes': ', '.join(saved.missing)}
-    if not saved.qualifying and RULES[session.weekend.season.scoring_rules].gains:
+    rule = RULES[session.weekend.season.scoring_rules]
+    if not saved.qualifying and rule.gains and rule.halve_penalized:
         message += ' ' + gettext('Posizioni di qualifica non disponibili: le penalità non dimezzano i guadagni.')
     if source == 'OpenF1':
         message += ' ' + gettext('Dopo la gara scaricala di nuovo per le correzioni finali.')

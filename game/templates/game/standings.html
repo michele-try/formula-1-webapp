@@ -7,7 +7,9 @@
 <div class="eyebrow">{{ member.league.name }} · {{ season.selector }}</div>
 <h1>{% translate 'Classifica' %}</h1>
 <p class="stats-note">{{ official_count }} {% if official_count == 1 %}{% translate 'sessione ufficiale' %}{% else %}{% translate 'sessioni ufficiali' %}{% endif %} · {{ pending }} {% translate 'in attesa di risultato' %}</p>
+<div{% if best_weekends %} class="standings-pair"{% endif %}>
 <section class="card stats-table" data-sortable>
+  {% if best_weekends %}<h2>{% translate 'Totale stagione' %}</h2>{% endif %}
   <table aria-label="{% translate 'Classifica della stagione' %}">
     <thead><tr>
       <th data-sort-type="number" aria-sort="ascending">Pos.</th>
@@ -29,6 +31,24 @@
   </table>
   <p class="stats-note">{% translate 'A parità di punti si condivide la posizione e la medaglia.' %}<span data-sort-hint hidden> {% translate 'Premi un’intestazione per ordinare la tabella; un secondo clic inverte l’ordine.' %}</span> {% if scoring_rule.gains %}{% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e posizioni guadagnate.' %}{% else %}{% translate 'Pole e Gara sono punti base; Bonus somma podio perfetto e weekend perfetto.' %}{% endif %} {% translate 'DNF indica un giocatore ritirato dalla stagione.' %}</p>
 </section>
+{% if best_weekends %}
+<section class="card stats-table best-weekends" aria-labelledby="migliori-punteggi">
+  <h2 id="migliori-punteggi">{% translate 'Migliori punteggi' %}</h2>
+  <table aria-labelledby="migliori-punteggi">
+    <thead><tr><th>Pos.</th><th>{% translate 'Giocatore' %}</th><th>{% translate 'Gran Premio' %}</th><th>Pole</th><th>{% translate 'Gara' %}</th><th>Bonus</th><th>{% translate 'Totale' %}</th></tr></thead>
+    <tbody>
+      {% for score in best_weekends %}
+      <tr{% if score.me %} class="personal"{% endif %}>
+        <td>{{ score.rank }}{% if lang == 'it' %}°{% endif %}</td><th scope="row">{{ score.name }}</th><td>{% translate score.weekend.name %}</td>
+        <td>{{ score.pole }}</td><td>{{ score.race }}</td><td>{{ score.bonus }}</td><td><strong>{{ score.total }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="stats-note">{% translate 'I punteggi più alti in un singolo Gran Premio.' %}</p>
+</section>
+{% endif %}
+</div>
 <h2 class="stats-heading">{% translate 'Punti per weekend' %}</h2>
 <div class="weekend-list">
   {% for gp in breakdown %}

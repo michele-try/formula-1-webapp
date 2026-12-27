@@ -22,13 +22,15 @@ Nei grafici compare solo chi ha almeno un pronostico in una sessione chiusa dell
 
 Ogni posizione esatta assegna al pilota scelto 5 punti per la pole Q3 valida, 2 per P1, 3 per P2 e 4 per P3. Con il podio interamente esatto, dividere i 6 punti aggiuntivi in parti uguali tra i tre piloti. Se è esatta anche la pole, attribuire gli ultimi 5 punti del bonus weekend così: 2 al poleman e 1 a ciascuna delle tre posizioni del podio. Se lo stesso pilota è scelto per pole e podio, somma entrambe le quote. Si ottengono così 15 punti per il podio completo e 25 complessivi con la pole. La ripartizione serve solo all’analisi.
 
-Con le regole 2027 il bonus del podio esatto è di 5 punti: 1 a ciascuno dei tre piloti e 2 al poleman ufficiale. Il poleman può comparire con 0 scelte se il giocatore aveva puntato su un altro; in quel caso resta fuori dalle viste «Per scelta» e Hit rate. Senza una pole ufficiale i 2 punti vanno al vincitore della gara, così la somma per pilota coincide sempre con la classifica. Il guadagno di posizioni sta nella colonna Bonus, va al pilota che lo ha ottenuto e non aggiunge tick. Punti potenziali e persi restano sui soli punti base. Formula in [game_rules](game_rules.md).
+Con le regole 2027 e 27bis i 6 punti del podio esatto si dividono allo stesso modo, 2 a ciascuno dei tre piloti, e non esiste il bonus weekend. Il guadagno di posizioni sta nella colonna Bonus, va al pilota che lo ha ottenuto e non aggiunge tick. Punti potenziali e persi restano sui soli punti base. Formula in [game_rules](game_rules.md).
 
 **Esempio.** Anna indovina la pole di NOR e il podio NOR, LEC, VER. NOR genera 7 punti per la pole e 5 per la vittoria, LEC 6 e VER 7. Il totale di Anna è 12 + 6 + 7 = 25. La coppia Anna–NOR vale 12 punti su due scelte.
 
 ## Classifica
 
 Colonne Pole e Gara con i soli punti base, Bonus con podio perfetto e weekend perfetto, Totale come somma. La propria riga è evidenziata senza etichette. Il dettaglio per weekend mostra solo la stagione visualizzata e i weekend con almeno una sessione chiusa, in ordine di round decrescente: il più recente è aperto, i precedenti sono a tendina.
+
+**Migliori punteggi** — Riquadro a lato della classifica con i punteggi più alti di un giocatore in un singolo GP della stagione, con le regole selezionate. Ha al massimo tante righe quanti sono i giocatori in classifica, DNF compresi: giocatore, GP, Pole, Gara, Bonus e Totale. Lo stesso giocatore può comparire più volte. A pari punti la posizione è condivisa e precede il GP disputato prima, poi il nome. I punteggi a zero sono esclusi. Tra 740 e 1100 px di larghezza mostra solo il totale; sotto i 740 px passa sotto la classifica.
 
 ## Viste aggiunte su richiesta del proprietario
 

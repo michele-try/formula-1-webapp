@@ -1,5 +1,15 @@
 # Formula 1 tra amici · Stato del progetto
 
+## 27 dicembre 2026 · Regole 2027 aggiornate, 27bis e migliori punteggi
+
+**Regole.** Il 2027 vale 2/3/4 sul podio con 6 punti di bonus, senza massimo ai guadagni. Il nuovo 27bis è identico, con guadagno fino a 10 per pilota e nessun dimezzamento per le penalità. È selezionabile in ogni pagina e non è ufficiale per nessuna stagione. Formule nel [regolamento](game_rules.md).
+
+**Bonus podio per pilota.** Nelle statistiche i 6 punti si dividono in 2 per ciascun pilota del podio, come nel 2026 (scelta del proprietario). Il poleman non riceve più una quota. I totali dei giocatori non cambiano.
+
+**Migliori punteggi.** In Classifica un riquadro a lato elenca i punteggi più alti in un singolo GP della stagione, secondo le regole selezionate, con tante righe quanti sono i giocatori in classifica.
+
+**Migrazione 0013.** Aggiunge il codice 27bis ai regolamenti ammessi. Non tocca voti e punti.
+
 ## 26 dicembre 2026 · Regolamento 2027
 
 **Regole.** Pole 5, podio 2/3/5, podio esatto +5 anche con la pole sbagliata, nessun bonus weekend. Ogni pilota indovinato sul podio vale anche le posizioni guadagnate, dimezzate per difetto se è partito più indietro della qualifica. Testo ed esempi nel [regolamento](game_rules.md). Il proprietario ha scelto quando assegnare il bonus podio, il dimezzamento solo per chi arretra e lo zero per le posizioni perse. È il regolamento ufficiale della stagione 2027; negli altri anni si confronta dal selettore Regole.

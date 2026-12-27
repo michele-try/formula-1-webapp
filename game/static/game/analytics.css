@@ -195,6 +195,35 @@
 .stats-table .personal th[scope] { font-weight: 800 }
 /* Sui fondi medaglia il rosso del totale scende sotto 4,5:1: resta il filetto rosso. */
 .stats-table .personal.medal strong { color: var(--ink) }
+/* Classifica e migliori punteggi affiancati, con le righe alla stessa altezza. */
+.standings-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start }
+.standings-pair > .card { margin: 0; padding: 1rem 1.25rem }
+.standings-pair h2 { font-size: 1.2rem; margin-bottom: .25rem }
+.standings-pair tr { height: 3rem }
+.standings-pair :is(td, th) { padding-block: .4rem }
+.best-weekends :is(th, td):is(:nth-child(2), :nth-child(3)) { text-align: left }
+/* Le intestazioni vanno a capo solo tra parole; si spezzano solo i nomi utente lunghi. */
+.stats-table.best-weekends :is(thead th, td:first-child) { overflow-wrap: normal }
+@media (min-width: 1100px) {
+  .standings-pair { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+/* Finestre medie: restano affiancati e dei migliori punteggi si vede solo il totale. */
+@media (min-width: 740px) and (max-width: 1099px) {
+  .standings-pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .75rem }
+  .standings-pair > .card { padding-inline: .75rem }
+  .standings-pair :is(td, th) { padding-inline: .3rem }
+  .best-weekends :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) { display: none }
+}
+@media (min-width: 740px) and (max-width: 880px) {
+  .standings-pair { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) }
+  .standings-pair table { font-size: .92rem }
+  .best-weekends thead th { font-size: .66rem; letter-spacing: 0 }
+}
+@media (max-width: 480px) {
+  .standings-pair > .card { padding-inline: .75rem }
+  .best-weekends table { font-size: .92rem }
+  .best-weekends thead th { font-size: .66rem }
+}
 /* Intestazioni ordinabili (pulsanti creati da sortable.js). */
 .sort-button {
   font: inherit;

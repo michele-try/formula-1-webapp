@@ -31,7 +31,7 @@ class Season(m.Model):
     key = m.SlugField(max_length=60, unique=True, null=True, blank=True)
     archived = m.BooleanField(default=False)
     scoring_rules = m.CharField(
-        max_length=4, choices=[(code, code) for code in RULES], default=DEFAULT_RULES,
+        max_length=5, choices=[(code, code) for code in RULES], default=DEFAULT_RULES,
     )
 
     @property
