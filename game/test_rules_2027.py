@@ -1,5 +1,4 @@
-"""Regolamenti 2027 e 27bis: guadagni, penalità, massimo, migliori punteggi."""
-from dataclasses import replace
+"""Regolamento 2027: guadagni, penalità, migliori punteggi."""
 from io import StringIO
 
 from django.contrib.auth import get_user_model
@@ -26,16 +25,6 @@ class PureRulesTests(SimpleTestCase):
                 (4, 1, 6, 3)):   # avanzato per le penalità altrui: intero
             with self.subTest(start=start, finish=finish, qualifying=qualifying):
                 self.assertEqual(position_gain(start, finish, qualifying), expected)
-
-    def test_27bis_caps_each_driver_and_never_halves(self):
-        for start, finish, qualifying, capped in (
-                (11, 1, None, 10), (12, 1, None, 10), (22, 3, 22, 10), (10, 1, 10, 9), (1, 3, 1, 0)):
-            with self.subTest(start=start, finish=finish):
-                self.assertEqual(position_gain(start, finish, qualifying, max_gain=10), capped)
-        bis = RULES['27bis']
-        self.assertEqual((bis.max_gain, bis.halve_penalized), (10, False))
-        self.assertEqual((RULE.max_gain, RULE.halve_penalized), (None, True))
-        self.assertEqual(replace(bis, max_gain=None, halve_penalized=True), RULE)  # il resto è identico
 
     def test_owner_example_and_every_podium_combination(self):
         gains = {'P1': 1, 'P2': 2, 'P3': 0}
@@ -182,35 +171,18 @@ class Rules2027Tests(VotingSetup, TestCase):
         self.assertNotContains(self.page(), 'guadagno')
         self.assertEqual(self.scores(), stored)
 
-    def test_27bis_comparison_keeps_the_penalized_gain_whole(self):
+    def test_long_comebacks_have_no_cap(self):
         self.publish()
-        grid.download(self.ada, self.race)
-        stored = self.scores()
-        response = self.page('?regole=27bis')
-        self.assertContains(response, 'di cui 4 di guadagno')  # AAA 1, BBB 3 intero, CCC 0
-        self.assertContains(response, 'BBB (+3)')
-        rows = {row['name']: row['total'] for row in response.context['league']['rows']}
-        self.assertEqual(rows, {'ada': 19, 'bruno': 8})
-        self.assertEqual(self.scores(), stored)
-
-    def test_long_comebacks_differ_between_2027_and_27bis(self):
-        self.publish()
-        # AAA 20→1 dopo una penalità = 19; BBB 15→2 = 13; CCC 3→3 = 0. ada: 9 + 6 + guadagni.
+        # AAA 20→1 dopo una penalità = 19 // 2; BBB 15→2 = 13; CCC 3→3 = 0. ada: 9 + 6 + 22.
         for code, position, qualifying in (('AAA', 20, 3), ('BBB', 15, 15), ('CCC', 3, 4)):
             GridPosition.objects.create(session=self.race, position=position, qualifying=qualifying,
                                         entry=self.race.entries.get(driver__code=code))
-        for code, gains, totals in (
-                ('2027', (22, 9), {'ada': 37, 'bruno': 16}),   # 19 // 2 + 13
-                ('27bis', (20, 10), {'ada': 35, 'bruno': 17})):  # 10 + 10
-            with self.subTest(code=code):
-                Season.objects.update(scoring_rules=code)
-                self.season.refresh_from_db()
-                services.recalculate(self.weekend.__class__.objects.get(pk=self.weekend.pk))
-                self.assertEqual(self.scores(), self.expected(*gains))
-                data = report(self.ada, self.season)
-                self.assertEqual({row['name']: row['total'] for row in data['ranking']}, totals)
-                self.assertEqual(data['my_totals']['points'], totals['ada'])
-                self.assertEqual(sum(row['points'] for row in data['productive']), sum(totals.values()))
+        services.recalculate(self.weekend)
+        self.assertEqual(self.scores(), self.expected(22, 9))
+        data = report(self.ada, self.season)
+        self.assertEqual({row['name']: row['total'] for row in data['ranking']}, {'ada': 37, 'bruno': 16})
+        self.assertEqual(data['my_totals']['points'], 37)
+        self.assertEqual(sum(row['points'] for row in data['productive']), 53)
 
 
 class BestWeekendsTests(VotingSetup, TestCase):
@@ -265,8 +237,7 @@ class BestWeekendsTests(VotingSetup, TestCase):
         self.client.force_login(self.ada.user)
         for query, expected in (  # bruno: P1 = 2, più il guadagno 12→1
                 ('', [('ada', 5, 0, 0, 5), ('bruno', 0, 2, 0, 2)]),
-                ('?regole=2027', [('bruno', 0, 2, 11, 13), ('ada', 5, 0, 0, 5)]),
-                ('?regole=27bis', [('bruno', 0, 2, 10, 12), ('ada', 5, 0, 0, 5)])):
+                ('?regole=2027', [('bruno', 0, 2, 11, 13), ('ada', 5, 0, 0, 5)])):
             with self.subTest(query=query):
                 response = self.client.get(reverse('standings') + query)
                 self.assertContains(response, '<th scope="row">bruno</th><td>Prova</td>')  # giocatore e GP

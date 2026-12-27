@@ -1669,10 +1669,6 @@ msgstr "Places gained go to the driver who gained them and add no tick."
 msgid "Pole e Gara sono punti base; Bonus somma podio perfetto e posizioni guadagnate."
 msgstr "Pole and Race show base points. Bonus includes the perfect podium bonus and places gained."
 
-#, python-format
-msgid "Ogni pilota indovinato sul podio vale anche un punto per ogni posizione guadagnata dalla griglia all’arrivo, fino a un massimo di %(max)s per pilota, anche se è stato penalizzato in griglia. Le posizioni perse non tolgono punti."
-msgstr "Each podium driver you get right also earns one point per place gained from the grid to the finish, up to %(max)s per driver, even after a grid penalty. Lost places cost nothing."
-
 msgid "Migliori punteggi"
 msgstr "Best scores"
 

@@ -1,5 +1,5 @@
 """Regolamenti storici del gioco e calcolo puro dei punti di una sessione."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
@@ -13,10 +13,6 @@ class ScoringRules:
     combined_race_bonus: int = 1
     # Ogni posizione esatta del podio vale anche le posizioni guadagnate dalla partenza.
     gains: bool = False
-    # Massimo di posizioni guadagnate che un pilota può valere; None = nessun massimo.
-    max_gain: int | None = None
-    # Dimezza il guadagno di chi parte più indietro della sua qualifica.
-    halve_penalized: bool = True
 
     @property
     def podium_share(self):
@@ -34,17 +30,14 @@ class ScoringRules:
         return self.points['pole'] + self.perfect_podium + self.combined_bonus
 
 
-# Nessun bonus weekend: i 6 punti del podio esatto spettano anche con la pole sbagliata.
-RULES_2027 = ScoringRules(
-    MappingProxyType({'pole': 5, 'P1': 2, 'P2': 3, 'P3': 4}), 6, combined_bonus=0,
-    combined_pole_bonus=0, combined_race_bonus=0, gains=True,
-)
 RULES = MappingProxyType({
     '2025': ScoringRules(MappingProxyType({'pole': 5, 'P1': 4, 'P2': 2, 'P3': 1}), 3),
     '2026': ScoringRules(MappingProxyType({'pole': 5, 'P1': 2, 'P2': 3, 'P3': 4}), 6),
-    '2027': RULES_2027,
-    # Come il 2027, con guadagno al massimo di 10 per pilota e nessuna distinzione per le penalità.
-    '27bis': replace(RULES_2027, max_gain=10, halve_penalized=False),
+    # Nessun bonus weekend: i 6 punti del podio esatto spettano anche con la pole sbagliata.
+    '2027': ScoringRules(
+        MappingProxyType({'pole': 5, 'P1': 2, 'P2': 3, 'P3': 4}), 6, combined_bonus=0,
+        combined_pole_bonus=0, combined_race_bonus=0, gains=True,
+    ),
 })
 DEFAULT_RULES = '2026'
 
@@ -65,16 +58,14 @@ class ScoreParts:
         return self.base + self.bonus
 
 
-def position_gain(start, finish, qualifying=None, max_gain=None):
-    """Posizioni guadagnate dalla griglia all'arrivo, fino a max_gain; le perdite valgono 0.
+def position_gain(start, finish, qualifying=None):
+    """Posizioni guadagnate dalla griglia all'arrivo, senza massimo; le perdite valgono 0.
 
     Chi parte più indietro della sua qualifica è stato penalizzato: il guadagno si
     dimezza, arrotondato per difetto. Chi avanza per le penalità altrui lo tiene intero.
-    Senza qualifica nessuna distinzione. Il massimo si applica prima del dimezzamento.
+    Senza qualifica nessuna distinzione.
     """
     gain = max(0, start - finish)
-    if max_gain is not None:
-        gain = min(gain, max_gain)
     return gain // 2 if qualifying is not None and start > qualifying else gain
 
 
