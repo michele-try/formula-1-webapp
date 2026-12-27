@@ -78,7 +78,7 @@ def fetch(url, params):
     if until <= now:
         raise TimeoutError('Tempo esaurito')
     body = bytearray()
-    with urlopen(Request(f'{url}?{urlencode(params)}', headers=HEADERS), timeout=until - now) as response:
+    with urlopen(Request(f'{url}?{urlencode(params)}', headers=HEADERS), timeout=min(TIMEOUT, until - now)) as response:
         while chunk := response.read1(65536):
             body += chunk
             if len(body) > MAX_BYTES:

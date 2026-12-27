@@ -239,6 +239,13 @@ class DownloadTests(GridSetup, TestCase):
         self.assertLessEqual(clock[0] - 100, grid.BUDGET + 4)
         self.assertEqual(self.places(), {})
 
+    def test_timeout_never_exceeds_the_limit_by_rounding(self):
+        # Vicino alle potenze di due (now + 10) - now può valere 10.000000000000028.
+        now = next(x for x in (504 + i / 7 for i in range(50)) if (x + grid.TIMEOUT) - x > grid.TIMEOUT)
+        with patch(f'{grid.__name__}.time.monotonic', lambda: now):
+            self.download()
+        self.assertEqual(self.places(), self.JOLPICA)
+
     def test_unknown_code_is_named_even_without_a_position(self):
         self.download()
         for position in (6, 0):

@@ -429,11 +429,12 @@ Ogni comando dovrà:
 2. **Pubblicazione su `compile_test`** con risposte finte: accordo, disaccordo, ritardo, rettifica, doppia esecuzione.
 3. **Timer** dei job sul server; quello dei backup c'è già.
 4. **Piloti e calendario**, con conferma di Ada.
-5. **Primi tre GP 2027 in affiancamento**: il job propone, Ada pubblica. Se coincidono sempre, si passa all'automatico.
+5. **Pubblicazione automatica dal primo GP 2027**, dopo le prove dei punti 1 e 2.
 
 ### Decisioni per te
 
-1. **Pubblicazione automatica o con conferma?** Consiglio automatica con due fonti concordi, dopo i tre GP di affiancamento.
+1. **Pubblicazione**: decisa, automatica. Ada può sempre correggere.
 2. **Le rettifiche tardive cambiano la classifica da sole?** Consiglio di sì per sette giorni e solo sui risultati pubblicati dal job; dopo, decide Ada.
 3. **Dove arrivano gli avvisi?** Email o Telegram; serve scegliere il canale.
 4. **Server e database**: decisi, server Hetzner con SQLite.
+5. **Che cosa salvare**: deciso, la classifica intera di ogni sessione (FP1, FP2, FP3, qualifica sprint, sprint, qualifica, gara) con i tempi migliori disponibili, non solo pole e podio. Schema da progettare.
